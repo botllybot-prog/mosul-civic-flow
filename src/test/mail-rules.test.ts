@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ERPData, RecordRow, Movement } from '@/features/erp/model';
-import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, cleanUnitDisplayData, completionShares, handledBy, inboxOf, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
+import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, cleanUnitDisplayData, completionShares, handledBy, inboxOf, internalForwardUnits, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
 
 const book = (id: string, payload: Record<string, string>): RecordRow => ({ id, kind: 'book', name: id, payload, sector_id: null, created_at: '2026-11-29T06:00:00Z' });
 const move = (id: string, book_id: string, station: string, unit_id: string | null, left_at: string | null, seen_at: string | null = null): Movement => ({ id, book_id, department: station, station, unit_id, entered_at: '2026-11-29T06:00:00Z', left_at, seen_at, actor_id: null });
@@ -150,6 +150,12 @@ describe('دورة الكتاب الوارد', () => {
   });
   it('مراسلات الأقسام: لا توجَّه الجهة الكتاب إلى نفسها', () => {
     expect(memoTargets(zuhoor, [DIRECTOR, REGISTRY, zuhoor, nergal])).toEqual([DIRECTOR, REGISTRY, nergal]);
+  });
+  it('الإحالة الداخلية من جهة مستلمة لا تعرض الشعب', () => {
+    const sector = { ...book(zuhoor, {}), kind: 'sector', sector_id: null };
+    const department = { ...book(nergal, {}), kind: 'department', sector_id: null };
+    const section = { ...book('55555555-5555-4555-8555-555555555555', {}), kind: 'department', sector_id: zuhoor };
+    expect(internalForwardUnits([sector, department, section]).map(unit => unit.id)).toEqual([zuhoor, nergal]);
   });
 });
 

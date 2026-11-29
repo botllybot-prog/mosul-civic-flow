@@ -89,6 +89,8 @@ export function memoRole(book: RecordRow, mine: Box | null, movements: Movement[
 export function answersTo(book: RecordRow, books: RecordRow[]) { return books.filter(b => value(b, 'reply_to') === book.id && value(b, 'stage') !== 'memo_draft'); }
 /** A letter can go to any mailbox except the one that writes it. */
 export function memoTargets(mine: Box, all: Box[]) { return all.filter(id => id !== mine); }
+/** Internal forwarding targets omit sector sections; the receiving sector or department routes to its own sections. */
+export function internalForwardUnits(units: RecordRow[]) { return units.filter(unit => unit.kind === 'sector' || (unit.kind === 'department' && !unit.sector_id)); }
 
 /** Registry circulation is available only from its incoming mailbox, never from a completed or other unit's book. */
 export function canRegistryRefer(book: RecordRow, mine: Box | null, admin: boolean, viewingBox: Box, movements: Movement[]) {
