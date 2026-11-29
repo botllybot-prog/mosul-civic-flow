@@ -113,7 +113,7 @@ export function SidebarUnits({ data, canManage, onDemo }: { data: ERPData; canMa
   const books = data.records.filter(r => r.kind === 'book');
   const departments = data.records.filter(r => r.kind === 'department' && !r.sector_id);
   const sectors = data.records.filter(r => r.kind === 'sector');
-  const item = (unit: RecordRow, icon: ReactNode, removable: boolean) => { const waiting = inboxOf(unit.id, books).length; return <li key={unit.id}>
+  const item = (unit: RecordRow, icon: ReactNode, removable: boolean) => { const waiting = inboxOf(unit.id, books, data.movements).length; return <li key={unit.id}>
     {onDemo ? <button className="side-unit-link" onClick={onDemo}>{icon}<span>{unit.name}</span></button> : <Link className="side-unit-link" to="/unit/$unitId" params={{ unitId: unit.id }}>{icon}<span>{unit.name}</span>{waiting > 0 && <b>{waiting}</b>}</Link>}
     {removable && <button className="side-unit-remove" aria-label={`حذف ${unit.name}`} onClick={() => onDemo ? onDemo() : ask({ mode: 'remove-unit', unit })}><Trash2/></button>}
   </li>; };

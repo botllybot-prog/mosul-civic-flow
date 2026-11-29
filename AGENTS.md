@@ -40,3 +40,4 @@ use the editor.
 - Create, reset and delete unit accounts only in `accounts.server.ts` after the database confirms the caller is the director or the head of the parent unit; heads manage only their own sections.
 - Change store quantities only through the entry/withdrawal SQL function, which writes the movement and the balance together; this keeps the stocktake equal to the movement log.
 - Draw vehicle pictures from the type table in `vehicles.tsx` for both the list and the map marker, so a new type is added in one place.
+- A book referred to several units is held by every open `unit` movement, not by the payload `unit_id`; each unit writes its own reply and the book returns to the director only when the last one hands it back, so read holders through `boxesOfBook(book, movements)`.

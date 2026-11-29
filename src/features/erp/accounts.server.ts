@@ -91,7 +91,7 @@ export async function removeUnit(caller: Caller, unitId: string): Promise<Result
   if (!manages(caller, unit)) return forbidden;
   const [children, waiting, accounts] = await Promise.all([
     supabaseAdmin.from('erp_records').select('id', { count: 'exact', head: true }).eq('kind', 'department').eq('sector_id', unitId),
-    supabaseAdmin.from('erp_records').select('id', { count: 'exact', head: true }).eq('kind', 'book').eq('payload->>stage', 'unit').eq('payload->>unit_id', unitId),
+    supabaseAdmin.from('book_movements').select('id', { count: 'exact', head: true }).eq('station', 'unit').eq('unit_id', unitId).is('left_at', null),
     supabaseAdmin.from('unit_accounts').select('user_id').eq('unit_id', unitId),
   ]);
   if (children.count) return { ok: false, error: 'احذف الشعب التابعة لهذا القسم أولاً.' };

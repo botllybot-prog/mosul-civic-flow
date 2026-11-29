@@ -431,6 +431,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _acting_unit: { Args: { _book: string }; Returns: string }
       _move_book: {
         Args: {
           _book: string
@@ -441,12 +442,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      _refresh_holders: { Args: { _book: string }; Returns: number }
       attachment_book: { Args: { _name: string }; Returns: string }
       book_root: { Args: { _id: string }; Returns: string }
       can_see_book: { Args: { _id: string }; Returns: boolean }
       director_approve: { Args: { _book: string }; Returns: undefined }
       director_refer: {
         Args: { _book: string; _unit: string }
+        Returns: undefined
+      }
+      director_refer_many: {
+        Args: { _book: string; _units: string[] }
         Returns: undefined
       }
       generate_book_alerts: { Args: never; Returns: number }
@@ -457,6 +463,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      holds_book: { Args: { _book: string; _unit: string }; Returns: boolean }
       is_registry: { Args: never; Returns: boolean }
       issue_outgoing: {
         Args: { _book: string; _out_date: string; _out_number: string }
@@ -523,6 +530,10 @@ export type Database = {
       store_next_serial: { Args: { _unit: string }; Returns: string }
       unit_delegate: {
         Args: { _book: string; _section: string }
+        Returns: undefined
+      }
+      unit_delegate_many: {
+        Args: { _book: string; _sections: string[] }
         Returns: undefined
       }
       unit_return: { Args: { _book: string }; Returns: undefined }

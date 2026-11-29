@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { RecordRow, Movement } from '@/features/erp/model';
-import { DIRECTOR, REGISTRY, boxOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, unseenIn } from '@/features/erp/mail-rules';
+import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, replyOf, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
 
 const book = (id: string, payload: Record<string, string>): RecordRow => ({ id, kind: 'book', name: id, payload, sector_id: null, created_at: '2026-11-29T06:00:00Z' });
 const move = (id: string, book_id: string, station: string, unit_id: string | null, left_at: string | null, seen_at: string | null = null): Movement => ({ id, book_id, department: station, station, unit_id, entered_at: '2026-11-29T06:00:00Z', left_at, seen_at, actor_id: null });
@@ -56,6 +56,27 @@ describe('دورة الكتاب الوارد', () => {
     expect(myBox(false, { kind: 'registry', unit_id: null })).toBe(REGISTRY);
     expect(myBox(true, null)).toBe(DIRECTOR);
     expect(myBox(false, null)).toBeNull();
+  });
+  it('الكتاب المحال إلى أكثر من جهة يظهر في بريد كل منها، ويبقى عند الباقين بعد أن تنجز إحداها', () => {
+    const books = [book('a', { stage: 'unit', unit_id: zuhoor }), book('r', { parent_id: 'a', unit_id: nergal, stage: 'reply' })];
+    const both = [move('m1', 'a', 'unit', zuhoor, null), move('m2', 'a', 'unit', nergal, null)];
+    expect(boxesOfBook(books[0]!, both)).toEqual([zuhoor, nergal]);
+    expect(inboxOf(zuhoor, books, both).map(b => b.id)).toEqual(['a']);
+    expect(inboxOf(nergal, books, both).map(b => b.id)).toEqual(['a']);
+    expect(canActOn(books[0]!, false, nergal, both)).toBe(true);
+    expect(replyOf(books[0]!, books, nergal)?.id).toBe('r');
+    expect(replyOf(books[0]!, books, zuhoor)).toBeUndefined();
+    const oneDone = [move('m1', 'a', 'unit', zuhoor, null), move('m2', 'a', 'unit', nergal, '2026-11-29T09:00:00Z')];
+    expect(inboxOf(nergal, books, oneDone)).toEqual([]);
+    expect(inboxOf(zuhoor, books, oneDone).map(b => b.id)).toEqual(['a']);
+    expect(handledBy(nergal, books, oneDone).map(b => b.id)).toEqual(['a']);
+    expect(canActOn(books[0]!, false, nergal, oneDone)).toBe(false);
+  });
+  it('مربعات الإحالة: تحديد جهة أو إلغاؤها، وتحديد الكل ثم إلغاء الكل', () => {
+    expect(toggleTarget([], zuhoor)).toEqual([zuhoor]);
+    expect(toggleTarget([zuhoor, nergal], zuhoor)).toEqual([nergal]);
+    expect(toggleAll([zuhoor], [zuhoor, nergal])).toEqual([zuhoor, nergal]);
+    expect(toggleAll([zuhoor, nergal], [zuhoor, nergal])).toEqual([]);
   });
   it('ملخص القطاع: وارد كتابين، أُنجز أحدهما، فنسبة الإنجاز 50% والأقدم المعلق هو موضع التأخير', () => {
     const at = (h: number) => `2026-11-29T${String(h).padStart(2, '0')}:00:00Z`;

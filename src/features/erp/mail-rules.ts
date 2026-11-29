@@ -25,17 +25,32 @@ export const stageSteps = [
 
 export function isReply(book: RecordRow) { return value(book, 'parent_id') !== ''; }
 export function rootBooks(books: RecordRow[]) { return books.filter(b => !isReply(b)); }
-export function replyOf(book: RecordRow, books: RecordRow[]) { return books.find(b => value(b, 'parent_id') === book.id); }
+/** Every new book attached to the original: one per unit that answered it. */
+export function repliesOf(book: RecordRow, books: RecordRow[]) { return books.filter(b => value(b, 'parent_id') === book.id); }
+/** The attached new book, or the one a given unit wrote when the original went to several units. */
+export function replyOf(book: RecordRow, books: RecordRow[], unit?: string) { return repliesOf(book, books).find(b => unit === undefined || value(b, 'unit_id') === unit); }
 
-/** The mailbox that holds the book right now; null when it is archived or outside the cycle. */
-export function boxOfBook(book: RecordRow): Box | null {
+/** Every mailbox holding the book right now: a book referred to several units waits in each of them until it returns it. */
+export function boxesOfBook(book: RecordRow, movements: Movement[] = []): Box[] {
   switch (value(book, 'stage')) {
-    case 'registry_in': case 'registry_out': return REGISTRY;
-    case 'director': case 'director_sign': return DIRECTOR;
-    case 'unit': return value(book, 'unit_id') || null;
-    default: return null;
+    case 'registry_in': case 'registry_out': return [REGISTRY];
+    case 'director': case 'director_sign': return [DIRECTOR];
+    case 'unit': {
+      const open = movements.flatMap(m => m.book_id === book.id && !m.left_at && m.station === 'unit' && m.unit_id ? [m.unit_id] : []);
+      if (open.length) return [...new Set(open)];
+      const single = value(book, 'unit_id');
+      return single ? [single] : [];
+    }
+    default: return [];
   }
 }
+
+/** The first mailbox that holds the book; null when it is archived or outside the cycle. */
+export function boxOfBook(book: RecordRow, movements: Movement[] = []): Box | null { return boxesOfBook(book, movements)[0] ?? null; }
+
+/** Referral choices: tick or untick one unit, or all of them at once. */
+export function toggleTarget(picked: string[], id: string) { return picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id]; }
+export function toggleAll(picked: string[], all: string[]) { return all.length > 0 && all.every(id => picked.includes(id)) ? [] : [...all]; }
 
 export function boxOfMovement(m: Movement): Box | null {
   if (m.station === 'registry_in' || m.station === 'registry_out') return REGISTRY;
@@ -47,17 +62,17 @@ export function boxOfMovement(m: Movement): Box | null {
 }
 
 /** Incoming mail of a box: only the books referred to it and still waiting there. */
-export function inboxOf(box: Box, books: RecordRow[]) { return rootBooks(books).filter(b => boxOfBook(b) === box); }
+export function inboxOf(box: Box, books: RecordRow[], movements: Movement[] = []) { return rootBooks(books).filter(b => boxesOfBook(b, movements).includes(box)); }
 
 /** Books that passed through the box and have already left it. */
 export function handledBy(box: Box, books: RecordRow[], movements: Movement[]) {
   const ids = new Set(movements.filter(m => m.left_at && boxOfMovement(m) === box).map(m => m.book_id));
-  return rootBooks(books).filter(b => ids.has(b.id) && boxOfBook(b) !== box);
+  return rootBooks(books).filter(b => ids.has(b.id) && !boxesOfBook(b, movements).includes(box));
 }
 
 /** Open movements that arrived at the box and were not opened yet: the notification list. */
 export function unseenIn(box: Box, books: RecordRow[], movements: Movement[]) {
-  const waiting = new Set(inboxOf(box, books).map(b => b.id));
+  const waiting = new Set(inboxOf(box, books, movements).map(b => b.id));
   return movements.filter(m => !m.left_at && !m.seen_at && waiting.has(m.book_id) && boxOfMovement(m) === box);
 }
 
@@ -68,9 +83,9 @@ export function myBox(admin: boolean, account: { kind: string; unit_id: string |
 }
 
 /** Each step belongs to the box holding the book; the director may also stand in for the registry. */
-export function canActOn(book: RecordRow, admin: boolean, mine: Box | null) {
-  const holder = boxOfBook(book);
-  return holder !== null && (holder === mine || (admin && (holder === DIRECTOR || holder === REGISTRY)));
+export function canActOn(book: RecordRow, admin: boolean, mine: Box | null, movements: Movement[] = []) {
+  const holders = boxesOfBook(book, movements);
+  return (mine !== null && holders.includes(mine)) || (admin && holders.some(h => h === DIRECTOR || h === REGISTRY));
 }
 
 /** Minutes a book has spent in a box, over every visit. */
@@ -83,7 +98,7 @@ export function minutesInBox(box: Box, bookId: string, movements: Movement[], no
 export function boxStats(box: Box, books: RecordRow[], movements: Movement[], now: number) {
   const visited = new Set(movements.filter(m => boxOfMovement(m) === box).map(m => m.book_id));
   const received = rootBooks(books).filter(b => visited.has(b.id));
-  const waiting = inboxOf(box, books);
+  const waiting = inboxOf(box, books, movements);
   const done = received.length - waiting.filter(b => visited.has(b.id)).length;
   const outgoing = box === REGISTRY ? books.filter(b => isReply(b) && value(b, 'out_number') !== '').length
     : box === DIRECTOR ? done : books.filter(b => isReply(b) && value(b, 'unit_id') === box).length;

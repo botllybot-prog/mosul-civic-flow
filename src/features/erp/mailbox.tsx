@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { type ERPData, type RecordRow, type Signature, dwellMinutes, duration, value } from './model';
-import { DIRECTOR, REGISTRY, boxOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, replyOf, rootBooks, stageLabels, stageSteps, unseenIn } from './mail-rules';
+import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
 import { UnitsPanel } from './accounts';
 import { UnitFleet } from './unit-fleet';
 import { StorePanel } from './store';
@@ -43,7 +43,7 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
   const [composing, setComposing] = useState(compose);
   const [bell, setBell] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const inbox = inboxOf(box, books);
+  const inbox = inboxOf(box, books, data.movements);
   const handled = handledBy(box, books, data.movements);
   const archived = rootBooks(books).filter(b => value(b, 'stage') === 'archived');
   const fresh = unseenIn(box, books, data.movements);
@@ -111,11 +111,11 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
           <div className="mail-tabs" role="tablist">{tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.label}<span>{t.items.length}</span></button>)}</div>
           {canRegister && <Button onClick={() => setComposing(true)}><FilePlus2/>تسجيل كتاب وارد</Button>}
         </div>
-        <ul className="mail-list">{(current?.items ?? []).map(book => { const reply = replyOf(book, books); const movement = data.movements.find(m => m.book_id === book.id && !m.left_at); return <li key={book.id} className={freshIds.has(book.id) && tab === 'inbox' ? 'is-new' : ''}><button onClick={() => void open(book)} aria-label={`فتح الكتاب ${book.name}`}>
+        <ul className="mail-list">{(current?.items ?? []).map(book => { const reply = replyOf(book, books); const waitingAt = data.movements.filter(m => m.book_id === book.id && !m.left_at); const movement = waitingAt.find(m => boxOfMovement(m) === box) ?? waitingAt[0]; return <li key={book.id} className={freshIds.has(book.id) && tab === 'inbox' ? 'is-new' : ''}><button onClick={() => void open(book)} aria-label={`فتح الكتاب ${book.name}`}>
           <span className="mail-number"><FileText/><span dir="ltr">{value(book, 'in_number') || value(book, 'number')}</span></span>
           <span className="mail-subject"><strong>{book.name}</strong><small>{value(book, 'source')}{reply && value(reply, 'out_number') ? ` • صادر ${value(reply, 'out_number')}` : ''}</small></span>
           <span className="mail-stage">{freshIds.has(book.id) && tab === 'inbox' && <em>جديد</em>}{value(book, 'priority') === 'عاجل' && <em className="urgent">عاجل</em>}<span>{stageLabels[value(book, 'stage')] ?? value(book, 'status')}</span></span>
-          <span className="mail-time">{tab === 'inbox' && movement ? `منذ ${duration(dwellMinutes(movement.entered_at, null, now))}` : tab === 'handled' ? `استغرقت ${duration(minutesInBox(box, book.id, data.movements, now))}` : movement ? `لدى ${movement.department}` : value(book, 'date')}</span><ChevronLeft/>
+          <span className="mail-time">{tab === 'inbox' && movement ? `منذ ${duration(dwellMinutes(movement.entered_at, null, now))}` : tab === 'handled' ? `استغرقت ${duration(minutesInBox(box, book.id, data.movements, now))}` : movement ? `لدى ${waitingAt.length > 1 ? value(book, 'department') : movement.department}` : value(book, 'date')}</span><ChevronLeft/>
         </button></li>; })}</ul>
         {!(current?.items.length) && <p className="empty-state">{tab === 'inbox' ? 'لا يوجد بريد وارد بانتظار الإجراء.' : 'لا توجد كتب هنا حالياً.'}</p>}
         {unitRecord && isStore(unitRecord) && <StorePanel unit={unitRecord} canEdit={admin || mine === box} admin={admin}/>}
@@ -151,6 +151,19 @@ function Compose({ onDone }: { onDone: (id: string) => Promise<void> }) {
   </form>;
 }
 
+type UnitGroup = { label: string; items: RecordRow[] };
+/** Tick boxes for the units that should receive the book, with one box that ticks them all. */
+function PickUnits({ legend, groups, picked, onChange }: { legend: string; groups: UnitGroup[]; picked: string[]; onChange: (next: string[]) => void }) {
+  const all = groups.flatMap(g => g.items.map(u => u.id));
+  return <fieldset className="mail-pick">
+    <legend>{legend}{picked.length > 0 && <span className="count-label">{picked.length} محددة</span>}</legend>
+    <label className="mail-pick-all"><input type="checkbox" checked={all.length > 0 && all.every(id => picked.includes(id))} onChange={() => onChange(toggleAll(picked, all))}/>تحديد الكل</label>
+    {groups.filter(g => g.items.length > 0).map(g => <div key={g.label} role="group" aria-label={g.label}><small>{g.label}</small>
+      {g.items.map(u => <label key={u.id}><input type="checkbox" checked={picked.includes(u.id)} onChange={() => onChange(toggleTarget(picked, u.id))}/>{u.name}</label>)}
+    </div>)}
+  </fieldset>;
+}
+
 function Paper({ book, signatures, reply = false }: { book: RecordRow; signatures: Signature[]; reply?: boolean }) {
   const margins = signatures.filter(s => s.kind === 'margin');
   const stamps = signatures.filter(s => s.kind === 'stamp');
@@ -178,13 +191,18 @@ function Paper({ book, signatures, reply = false }: { book: RecordRow; signature
 function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow; data: ERPData; admin: boolean; mine: string | null; now: number; refresh: () => Promise<void> }) {
   const books = data.records.filter(r => r.kind === 'book');
   const units = data.records.filter(r => r.kind === 'sector' || r.kind === 'department');
-  const reply = replyOf(book, books);
   const stage = value(book, 'stage');
-  const act = canActOn(book, admin, mine);
-  const holder = boxOfBook(book);
+  const act = canActOn(book, admin, mine, data.movements);
+  const holders = boxesOfBook(book, data.movements);
+  const holder = holders[0] ?? null;
   const [busy, setBusy] = useState('');
   const [sign, setSign] = useState<SignTarget | null>(null);
-  const unit = units.find(u => u.id === value(book, 'unit_id'));
+  const [targets, setTargets] = useState<string[]>([]);
+  const unit = units.find(u => u.id === (stage === 'unit' ? (mine && holders.includes(mine) ? mine : holder) : value(book, 'unit_id')));
+  const replies = repliesOf(book, books);
+  const reply = stage === 'unit' ? replyOf(book, books, unit?.id) : replies[0];
+  const allSigned = replies.length > 0 && replies.every(r => data.signatures.some(s => s.book_id === r.id && s.user_id === data.userId && s.kind === 'signature'));
+  const many = replies.length > 1;
   const sections = unit ? units.filter(u => u.kind === 'department' && u.sector_id === unit.id) : [];
   const [signer, setSigner] = useState(stage === 'unit' && unit ? value(unit, 'manager') : '');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -245,12 +263,13 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
     <div className="mail-work">
       <div className="mail-papers">
         <Paper book={book} signatures={sigs(book.id)}/>
-        {reply && <><p className="paper-link"><Paperclip/>كتاب جديد مرفق بالكتاب الأصلي</p><Paper book={reply} signatures={sigs(reply.id)} reply/></>}
+        {replies.map(r => <div key={r.id} className="contents"><p className="paper-link"><Paperclip/>كتاب جديد مرفق بالكتاب الأصلي{many ? ` • ${value(r, 'source')}` : ''}</p><Paper book={r} signatures={sigs(r.id)} reply/></div>)}
       </div>
       <aside className="mail-side">
         <section className="mail-actions" aria-label="الإجراء المطلوب">
           <h3>{stageLabels[stage] ?? value(book, 'status')}</h3>
           {!act && <p>{stage === 'archived' ? 'اكتملت دورة الكتاب وحُفظ الوارد والصادر في الأرشيف.' : holder ? `الكتاب الآن لدى: ${value(book, 'department')}. تظهر الإجراءات لصاحب الدور فقط.` : 'هذا الكتاب مسجل خارج دورة البريد.'}</p>}
+          {stage === 'unit' && holders.length > 1 && <p className="mail-holders">أُحيل إلى أكثر من جهة، وبانتظار: {holders.map(h => units.find(u => u.id === h)?.name ?? '').join('، ')}. يعود الكتاب للمدير بعد أن تُكمل كل الجهات.</p>}
           {act && stage === 'registry_in' && <>
             <form className="mail-form" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run('number', () => supabase.rpc('update_incoming_number', { _book: book.id, _in_number: String(f.get('in_number')), _in_date: String(f.get('in_date')) }), 'حُفظ رقم وتاريخ الوارد'); }}>
               <label className="field">رقم الوارد<input name="in_number" dir="ltr" defaultValue={value(book, 'in_number')} required maxLength={30}/></label>
@@ -264,20 +283,19 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
             <Button disabled={busy !== ''} onClick={() => void run('send', () => supabase.rpc('send_to_director', { _book: book.id }), 'أُحيل الكتاب إلى المدير')}>{spin('send', <Send/>)}إحالة إلى المدير</Button>
           </>}
           {act && stage === 'director' && <>
-            <p>اكتب هامشك على الكتاب، وقّع، ثم اختر القسم أو القطاع المعني.</p>
+            <p>اكتب هامشك على الكتاب، وقّع، ثم حدّد الأقسام والقطاعات المعنية؛ يمكن اختيار أكثر من جهة.</p>
             <div className="mail-buttons">
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>كتابة هامش بخط اليد</Button>
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'signature', title: 'توقيع المدير' })}>{signedByMe(book.id) ? <Check/> : <PenLine/>}{signedByMe(book.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
             </div>
-            <form className="mail-form" onSubmit={e => { e.preventDefault(); const target = String(new FormData(e.currentTarget).get('unit')); void run('refer', () => supabase.rpc('director_refer', { _book: book.id, _unit: target }), 'أُحيل الكتاب إلى الجهة المعنية'); }}>
-              <label className="field">إحالة إلى<select name="unit" required defaultValue="">
-                <option value="" disabled>اختر القسم أو القطاع</option>
-                <optgroup label="أقسام المديرية">{units.filter(u => u.kind === 'department' && !u.sector_id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>
-                <optgroup label="القطاعات">{units.filter(u => u.kind === 'sector').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>
-                <optgroup label="أقسام وشعب القطاعات">{units.filter(u => u.kind === 'department' && u.sector_id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>
-              </select></label>
-              <Button disabled={busy !== '' || !signedByMe(book.id)}>{spin('refer', <Send/>)}إحالة الكتاب</Button>
-              {!signedByMe(book.id) && <small>وقّع الكتاب أولاً لتفعيل الإحالة.</small>}
+            <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('refer', () => supabase.rpc('director_refer_many', { _book: book.id, _units: targets }), targets.length > 1 ? `أُحيل الكتاب إلى ${targets.length} جهات` : 'أُحيل الكتاب إلى الجهة المعنية'); }}>
+              <PickUnits legend="إحالة إلى" picked={targets} onChange={setTargets} groups={[
+                { label: 'أقسام المديرية', items: units.filter(u => u.kind === 'department' && !u.sector_id) },
+                { label: 'القطاعات', items: units.filter(u => u.kind === 'sector') },
+                { label: 'أقسام وشعب القطاعات', items: units.filter(u => u.kind === 'department' && u.sector_id) },
+              ]}/>
+              <Button disabled={busy !== '' || !signedByMe(book.id) || targets.length === 0}>{spin('refer', <Send/>)}{targets.length > 1 ? `إحالة الكتاب إلى ${targets.length} جهات` : 'إحالة الكتاب'}</Button>
+              {!signedByMe(book.id) ? <small>وقّع الكتاب أولاً لتفعيل الإحالة.</small> : targets.length === 0 && <small>حدّد جهة واحدة على الأقل.</small>}
             </form>
           </>}
           {act && stage === 'unit' && <>
@@ -289,26 +307,29 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
               <label className="field">التاريخ<input name="date" type="date" disabled={replySigned} defaultValue={reply ? value(reply, 'reply_date') : today()} required/></label>
               {!replySigned && <Button variant="outline" disabled={busy !== ''}>{spin('reply', <Save/>)}{reply ? 'حفظ تعديل الكتاب الجديد' : 'إنشاء الكتاب الجديد'}</Button>}
             </form>
-            {!reply && mine === unit?.id && sections.length > 0 && <form className="mail-form" onSubmit={e => { e.preventDefault(); const target = String(new FormData(e.currentTarget).get('section')); void run('delegate', () => supabase.rpc('unit_delegate', { _book: book.id, _section: target }), 'أُحيل الكتاب إلى الشعبة'); }}>
-              <label className="field">أو أحِله إلى إحدى شعبكم لتعالجه<select name="section" required defaultValue=""><option value="" disabled>اختر الشعبة</option>{sections.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
-              <Button variant="outline" disabled={busy !== ''}>{spin('delegate', <Send/>)}إحالة إلى الشعبة</Button>
+            {!reply && mine === unit?.id && sections.length > 0 && <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('delegate', () => supabase.rpc('unit_delegate_many', { _book: book.id, _sections: targets }), targets.length > 1 ? `أُحيل الكتاب إلى ${targets.length} شعب` : 'أُحيل الكتاب إلى الشعبة'); }}>
+              <PickUnits legend="أو أحِله إلى شعبكم لتعالجه" picked={targets} onChange={setTargets} groups={[{ label: 'الشعب التابعة', items: sections }]}/>
+              <Button variant="outline" disabled={busy !== '' || targets.length === 0}>{spin('delegate', <Send/>)}{targets.length > 1 ? `إحالة إلى ${targets.length} شعب` : 'إحالة إلى الشعبة'}</Button>
             </form>}
             {reply && <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: reply.id, kind: 'signature', title: `توقيع مسؤول ${unit?.name ?? 'القسم'}` })}>{signedByMe(reply.id) ? <Check/> : <PenLine/>}{signedByMe(reply.id) ? 'تم توقيع الكتاب الجديد' : 'توقيع الكتاب الجديد'}</Button>}
             <Button disabled={busy !== '' || !signedByMe(reply?.id)} onClick={() => void run('return', () => supabase.rpc('unit_return', { _book: book.id }), 'أُرسل الكتاب إلى المدير للتوقيع')}>{spin('return', <Send/>)}إرسال إلى المدير للتوقيع</Button>
             {!signedByMe(reply?.id) && <small>يُفعَّل الإرسال بعد إنشاء الكتاب الجديد وتوقيعه.</small>}
           </>}
-          {act && stage === 'director_sign' && reply && <>
-            <p>راجع الكتاب الجديد المرفق ووقّعه، ثم أحله إلى الإدارية (الصادر).</p>
-            <div className="mail-buttons">
-              <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: reply.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>هامش</Button>
-              <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: reply.id, kind: 'signature', title: 'توقيع المدير على الكتاب الجديد' })}>{signedByMe(reply.id) ? <Check/> : <PenLine/>}{signedByMe(reply.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
-            </div>
-            <Button disabled={busy !== '' || !signedByMe(reply.id)} onClick={() => void run('approve', () => supabase.rpc('director_approve', { _book: book.id }), 'أُحيل الكتاب إلى الإدارية (الصادر)')}>{spin('approve', <Send/>)}إحالة إلى الإدارية (الصادر)</Button>
-            {!signedByMe(reply.id) && <small>وقّع الكتاب الجديد أولاً لتفعيل الإحالة.</small>}
+          {act && stage === 'director_sign' && replies.length > 0 && <>
+            <p>{many ? `راجع الكتب الجديدة المرفقة (${replies.length}) ووقّع كلاً منها، ثم أحلها إلى الإدارية (الصادر).` : 'راجع الكتاب الجديد المرفق ووقّعه، ثم أحله إلى الإدارية (الصادر).'}</p>
+            {replies.map(r => { const from = value(r, 'source'); return <div className="mail-reply-row" key={r.id}>
+              {many && <strong>{from}</strong>}
+              <div className="mail-buttons">
+                <Button variant="outline" disabled={busy !== ''} aria-label={many ? `هامش على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>هامش</Button>
+                <Button variant="outline" disabled={busy !== ''} aria-label={many ? `${signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'} على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'signature', title: many ? `توقيع المدير على كتاب ${from}` : 'توقيع المدير على الكتاب الجديد' })}>{signedByMe(r.id) ? <Check/> : <PenLine/>}{signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
+              </div>
+            </div>; })}
+            <Button disabled={busy !== '' || !allSigned} onClick={() => void run('approve', () => supabase.rpc('director_approve', { _book: book.id }), 'أُحيل الكتاب إلى الإدارية (الصادر)')}>{spin('approve', <Send/>)}إحالة إلى الإدارية (الصادر)</Button>
+            {!allSigned && <small>{many ? 'وقّع كل الكتب الجديدة أولاً لتفعيل الإحالة.' : 'وقّع الكتاب الجديد أولاً لتفعيل الإحالة.'}</small>}
           </>}
-          {act && stage === 'registry_out' && reply && <>
-            <p>أضف رقم وتاريخ الصادر ثم أرشف الوارد والصادر معاً.</p>
-            <Button variant="outline" disabled={busy !== '' || stamped(reply.id)} onClick={() => void stamp(reply.id, 'الإدارية • الصادر')}>{spin('stamp', <Stamp/>)}{stamped(reply.id) ? 'خُتم الكتاب' : 'ختم الصادر'}</Button>
+          {act && stage === 'registry_out' && replies.length > 0 && <>
+            <p>{many ? `أضف رقم وتاريخ الصادر؛ تأخذ الكتب المرفقة (${replies.length}) أرقاماً متسلسلة تبدأ من هذا الرقم، ثم يؤرشف الوارد والصادر معاً.` : 'أضف رقم وتاريخ الصادر ثم أرشف الوارد والصادر معاً.'}</p>
+            {replies.map(r => <Button key={r.id} variant="outline" disabled={busy !== '' || stamped(r.id)} onClick={() => void stamp(r.id, 'الإدارية • الصادر')}>{spin('stamp', <Stamp/>)}{stamped(r.id) ? 'خُتم الكتاب' : 'ختم الصادر'}{many ? ` • ${value(r, 'source')}` : ''}</Button>)}
             <form className="mail-form" key={serial.data ?? 'out'} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run('issue', () => supabase.rpc('issue_outgoing', { _book: book.id, _out_number: String(f.get('out_number')), _out_date: String(f.get('out_date')) }), 'صدر الكتاب وأُرشف الوارد والصادر'); }}>
               <label className="field">رقم الصادر<input name="out_number" dir="ltr" maxLength={30} defaultValue={serial.data ?? ''} placeholder="تلقائي"/></label>
               <label className="field">تاريخ الصادر<input name="out_date" type="date" defaultValue={today()} required/></label>
