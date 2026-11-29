@@ -72,6 +72,20 @@ describe('دورة الكتاب الوارد', () => {
     expect(handledBy(nergal, books, oneDone).map(b => b.id)).toEqual(['a']);
     expect(canActOn(books[0]!, false, nergal, oneDone)).toBe(false);
   });
+  it('خيار استلام الأجوبة فوراً: الجواب المنجز يصل بريد المدير، ويبقى المسار مفتوحاً حتى تكتمل كل الجهات', () => {
+    const waiting = book('a', { stage: 'unit', unit_id: zuhoor, early_replies: 'true' });
+    const arrived = [move('m1', 'a', 'unit', zuhoor, null), move('m2', 'a', 'unit', nergal, '2026-11-29T09:00:00Z'), move('m3', 'a', 'director_sign', null, null)];
+    expect(inboxOf(DIRECTOR, [waiting], arrived).map(b => b.id)).toEqual(['a']);
+    expect(unseenIn(DIRECTOR, [waiting], arrived)).toHaveLength(1);
+    expect(inboxOf(zuhoor, [waiting], arrived).map(b => b.id)).toEqual(['a']);
+    expect(boxOfBook(waiting, arrived)).toBe(zuhoor);
+    expect(canActOn(waiting, false, zuhoor, arrived)).toBe(true);
+    const read = [move('m1', 'a', 'unit', zuhoor, null), move('m2', 'a', 'unit', nergal, '2026-11-29T09:00:00Z'), move('m3', 'a', 'director_sign', null, '2026-11-29T09:30:00Z')];
+    expect(inboxOf(DIRECTOR, [waiting], read)).toEqual([]);
+    expect(inboxOf(zuhoor, [waiting], read).map(b => b.id)).toEqual(['a']);
+    const withoutOption = [move('m1', 'a', 'unit', zuhoor, null), move('m2', 'a', 'unit', nergal, '2026-11-29T09:00:00Z')];
+    expect(inboxOf(DIRECTOR, [book('a', { stage: 'unit', unit_id: zuhoor })], withoutOption)).toEqual([]);
+  });
   it('مربعات الإحالة: تحديد جهة أو إلغاؤها، وتحديد الكل ثم إلغاء الكل', () => {
     expect(toggleTarget([], zuhoor)).toEqual([zuhoor]);
     expect(toggleTarget([zuhoor, nergal], zuhoor)).toEqual([nergal]);

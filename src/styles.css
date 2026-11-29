@@ -122,3 +122,7 @@
 .mail-holders{font-size:11px;background:var(--muted);border:1px solid var(--border);border-radius:5px;padding:8px 10px;line-height:1.8;}
 .mail-reply-row{display:flex;flex-direction:column;gap:6px;}
 .mail-reply-row>strong{font-size:11px;}
+
+.mail-early{display:flex;align-items:flex-start;gap:8px;font-size:12px;cursor:pointer;line-height:1.7;}
+.mail-early input{width:16px;height:16px;margin-top:3px;accent-color:var(--primary);flex-shrink:0;}
+.mail-early small{display:block;font-size:10px;color:var(--muted-foreground);}

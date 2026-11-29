@@ -447,12 +447,13 @@ export type Database = {
       book_root: { Args: { _id: string }; Returns: string }
       can_see_book: { Args: { _id: string }; Returns: boolean }
       director_approve: { Args: { _book: string }; Returns: undefined }
+      director_hold: { Args: { _book: string }; Returns: undefined }
       director_refer: {
         Args: { _book: string; _unit: string }
         Returns: undefined
       }
       director_refer_many: {
-        Args: { _book: string; _units: string[] }
+        Args: { _book: string; _early?: boolean; _units: string[] }
         Returns: undefined
       }
       generate_book_alerts: { Args: never; Returns: number }

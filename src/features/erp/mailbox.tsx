@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { type ERPData, type RecordRow, type Signature, dwellMinutes, duration, value } from './model';
-import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
+import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, repliesAtDirector, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
 import { UnitsPanel } from './accounts';
 import { UnitFleet } from './unit-fleet';
 import { StorePanel } from './store';
@@ -114,7 +114,7 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
         <ul className="mail-list">{(current?.items ?? []).map(book => { const reply = replyOf(book, books); const waitingAt = data.movements.filter(m => m.book_id === book.id && !m.left_at); const movement = waitingAt.find(m => boxOfMovement(m) === box) ?? waitingAt[0]; return <li key={book.id} className={freshIds.has(book.id) && tab === 'inbox' ? 'is-new' : ''}><button onClick={() => void open(book)} aria-label={`فتح الكتاب ${book.name}`}>
           <span className="mail-number"><FileText/><span dir="ltr">{value(book, 'in_number') || value(book, 'number')}</span></span>
           <span className="mail-subject"><strong>{book.name}</strong><small>{value(book, 'source')}{reply && value(reply, 'out_number') ? ` • صادر ${value(reply, 'out_number')}` : ''}</small></span>
-          <span className="mail-stage">{freshIds.has(book.id) && tab === 'inbox' && <em>جديد</em>}{value(book, 'priority') === 'عاجل' && <em className="urgent">عاجل</em>}<span>{stageLabels[value(book, 'stage')] ?? value(book, 'status')}</span></span>
+          <span className="mail-stage">{freshIds.has(book.id) && tab === 'inbox' && <em>جديد</em>}{value(book, 'priority') === 'عاجل' && <em className="urgent">عاجل</em>}<span>{box === DIRECTOR && repliesAtDirector(book, data.movements) ? 'أجوبة واصلة • بانتظار بقية الجهات' : stageLabels[value(book, 'stage')] ?? value(book, 'status')}</span></span>
           <span className="mail-time">{tab === 'inbox' && movement ? `منذ ${duration(dwellMinutes(movement.entered_at, null, now))}` : tab === 'handled' ? `استغرقت ${duration(minutesInBox(box, book.id, data.movements, now))}` : movement ? `لدى ${waitingAt.length > 1 ? value(book, 'department') : movement.department}` : value(book, 'date')}</span><ChevronLeft/>
         </button></li>; })}</ul>
         {!(current?.items.length) && <p className="empty-state">{tab === 'inbox' ? 'لا يوجد بريد وارد بانتظار الإجراء.' : 'لا توجد كتب هنا حالياً.'}</p>}
@@ -193,8 +193,12 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
   const units = data.records.filter(r => r.kind === 'sector' || r.kind === 'department');
   const stage = value(book, 'stage');
   const act = canActOn(book, admin, mine, data.movements);
-  const holders = boxesOfBook(book, data.movements);
+  const everyHolder = boxesOfBook(book, data.movements);
+  const earlyAtDirector = admin && repliesAtDirector(book, data.movements);
+  const holders = stage === 'unit' ? everyHolder.filter(h => h !== DIRECTOR) : everyHolder;
   const holder = holders[0] ?? null;
+  const unitTurn = act && stage === 'unit' && mine !== null && holders.includes(mine);
+  const [early, setEarly] = useState(false);
   const [busy, setBusy] = useState('');
   const [sign, setSign] = useState<SignTarget | null>(null);
   const [targets, setTargets] = useState<string[]>([]);
@@ -203,6 +207,7 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
   const reply = stage === 'unit' ? replyOf(book, books, unit?.id) : replies[0];
   const allSigned = replies.length > 0 && replies.every(r => data.signatures.some(s => s.book_id === r.id && s.user_id === data.userId && s.kind === 'signature'));
   const many = replies.length > 1;
+  const returned = replies.filter(r => !holders.includes(value(r, 'unit_id')));
   const sections = unit ? units.filter(u => u.kind === 'department' && u.sector_id === unit.id) : [];
   const [signer, setSigner] = useState(stage === 'unit' && unit ? value(unit, 'manager') : '');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -248,6 +253,14 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
   }
   const spin = (label: string, icon: React.ReactNode) => busy === label ? <Loader2 className="animate-spin"/> : icon;
 
+  const signRows = (list: RecordRow[], labelled: boolean) => list.map(r => { const from = value(r, 'source'); return <div className="mail-reply-row" key={r.id}>
+    {labelled && <strong>{from}</strong>}
+    <div className="mail-buttons">
+      <Button variant="outline" disabled={busy !== ''} aria-label={labelled ? `هامش على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>هامش</Button>
+      <Button variant="outline" disabled={busy !== ''} aria-label={labelled ? `${signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'} على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'signature', title: labelled ? `توقيع المدير على كتاب ${from}` : 'توقيع المدير على الكتاب الجديد' })}>{signedByMe(r.id) ? <Check/> : <PenLine/>}{signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
+    </div>
+  </div>; });
+
   if (sign) return <>
     <DialogTitle className="text-right">{sign.title}</DialogTitle>
     <DialogDescription className="text-right">{sign.kind === 'margin' ? 'اكتب الهامش بخط يدك بالإصبع أو القلم أو الفأرة؛ يظهر على الكتاب نفسه.' : 'وقّع مباشرة على الشاشة.'}</DialogDescription>
@@ -268,8 +281,8 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
       <aside className="mail-side">
         <section className="mail-actions" aria-label="الإجراء المطلوب">
           <h3>{stageLabels[stage] ?? value(book, 'status')}</h3>
-          {!act && <p>{stage === 'archived' ? 'اكتملت دورة الكتاب وحُفظ الوارد والصادر في الأرشيف.' : holder ? `الكتاب الآن لدى: ${value(book, 'department')}. تظهر الإجراءات لصاحب الدور فقط.` : 'هذا الكتاب مسجل خارج دورة البريد.'}</p>}
-          {stage === 'unit' && holders.length > 1 && <p className="mail-holders">أُحيل إلى أكثر من جهة، وبانتظار: {holders.map(h => units.find(u => u.id === h)?.name ?? '').join('، ')}. يعود الكتاب للمدير بعد أن تُكمل كل الجهات.</p>}
+          {!act && !earlyAtDirector && <p>{stage === 'archived' ? 'اكتملت دورة الكتاب وحُفظ الوارد والصادر في الأرشيف.' : holder ? `الكتاب الآن لدى: ${value(book, 'department')}. تظهر الإجراءات لصاحب الدور فقط.` : 'هذا الكتاب مسجل خارج دورة البريد.'}</p>}
+          {stage === 'unit' && (holders.length > 1 || earlyAtDirector) && <p className="mail-holders">أُحيل إلى أكثر من جهة، وبانتظار: {holders.map(h => units.find(u => u.id === h)?.name ?? '').join('، ')}. {value(book, 'early_replies') === 'true' ? 'يصل جواب كل جهة إلى المدير فور إنجازه، ويُغلق المسار بعد اكتمال كل الجهات.' : 'يعود الكتاب للمدير بعد أن تُكمل كل الجهات.'}</p>}
           {act && stage === 'registry_in' && <>
             <form className="mail-form" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run('number', () => supabase.rpc('update_incoming_number', { _book: book.id, _in_number: String(f.get('in_number')), _in_date: String(f.get('in_date')) }), 'حُفظ رقم وتاريخ الوارد'); }}>
               <label className="field">رقم الوارد<input name="in_number" dir="ltr" defaultValue={value(book, 'in_number')} required maxLength={30}/></label>
@@ -288,17 +301,18 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>كتابة هامش بخط اليد</Button>
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'signature', title: 'توقيع المدير' })}>{signedByMe(book.id) ? <Check/> : <PenLine/>}{signedByMe(book.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
             </div>
-            <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('refer', () => supabase.rpc('director_refer_many', { _book: book.id, _units: targets }), targets.length > 1 ? `أُحيل الكتاب إلى ${targets.length} جهات` : 'أُحيل الكتاب إلى الجهة المعنية'); }}>
+            <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('refer', () => supabase.rpc('director_refer_many', { _book: book.id, _units: targets, _early: early }), targets.length > 1 ? `أُحيل الكتاب إلى ${targets.length} جهات` : 'أُحيل الكتاب إلى الجهة المعنية'); }}>
               <PickUnits legend="إحالة إلى" picked={targets} onChange={setTargets} groups={[
                 { label: 'أقسام المديرية', items: units.filter(u => u.kind === 'department' && !u.sector_id) },
                 { label: 'القطاعات', items: units.filter(u => u.kind === 'sector') },
                 { label: 'أقسام وشعب القطاعات', items: units.filter(u => u.kind === 'department' && u.sector_id) },
               ]}/>
+              <label className="mail-early"><input type="checkbox" checked={early} onChange={e => setEarly(e.target.checked)}/><span>استلام جواب كل جهة فور إنجازها<small>يبقى مسار الكتاب مفتوحاً، ولا يُغلق إلا بعد اكتمال جميع الجهات.</small></span></label>
               <Button disabled={busy !== '' || !signedByMe(book.id) || targets.length === 0}>{spin('refer', <Send/>)}{targets.length > 1 ? `إحالة الكتاب إلى ${targets.length} جهات` : 'إحالة الكتاب'}</Button>
               {!signedByMe(book.id) ? <small>وقّع الكتاب أولاً لتفعيل الإحالة.</small> : targets.length === 0 && <small>حدّد جهة واحدة على الأقل.</small>}
             </form>
           </>}
-          {act && stage === 'unit' && <>
+          {unitTurn && <>
             <p>عالج الكتاب، أضف الأوليات كمرفقات، ثم أنشئ كتاباً جديداً يُرفق بالأصل ووقّعه وأرسله للمدير.</p>
             <form className="mail-form" key={reply?.id ?? serial.data ?? 'new'} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run('reply', () => supabase.rpc('save_reply', { _book: book.id, _subject: String(f.get('subject')), _body: String(f.get('body')), _number: String(f.get('number')), _date: String(f.get('date')) }), 'حُفظ الكتاب الجديد وأُرفق بالأصل'); }}>
               <label className="field">موضوع الكتاب الجديد<input name="subject" required maxLength={200} disabled={replySigned} defaultValue={reply?.name ?? `جواب: ${book.name}`}/></label>
@@ -315,15 +329,14 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
             <Button disabled={busy !== '' || !signedByMe(reply?.id)} onClick={() => void run('return', () => supabase.rpc('unit_return', { _book: book.id }), 'أُرسل الكتاب إلى المدير للتوقيع')}>{spin('return', <Send/>)}إرسال إلى المدير للتوقيع</Button>
             {!signedByMe(reply?.id) && <small>يُفعَّل الإرسال بعد إنشاء الكتاب الجديد وتوقيعه.</small>}
           </>}
+          {earlyAtDirector && <>
+            <p>وصل {returned.length === 1 ? 'جواب جهة واحدة' : `جواب ${returned.length} جهات`}. يمكنك الاطلاع والتوقيع الآن؛ يبقى مسار الكتاب مفتوحاً حتى تُكمل بقية الجهات.</p>
+            {signRows(returned, true)}
+            <Button variant="outline" disabled={busy !== ''} onClick={() => void run('hold', () => supabase.rpc('director_hold', { _book: book.id }), 'سُجّل الاطلاع؛ الكتاب بانتظار بقية الجهات')}>{spin('hold', <Check/>)}تم الاطلاع، بانتظار بقية الجهات</Button>
+          </>}
           {act && stage === 'director_sign' && replies.length > 0 && <>
             <p>{many ? `راجع الكتب الجديدة المرفقة (${replies.length}) ووقّع كلاً منها، ثم أحلها إلى الإدارية (الصادر).` : 'راجع الكتاب الجديد المرفق ووقّعه، ثم أحله إلى الإدارية (الصادر).'}</p>
-            {replies.map(r => { const from = value(r, 'source'); return <div className="mail-reply-row" key={r.id}>
-              {many && <strong>{from}</strong>}
-              <div className="mail-buttons">
-                <Button variant="outline" disabled={busy !== ''} aria-label={many ? `هامش على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>هامش</Button>
-                <Button variant="outline" disabled={busy !== ''} aria-label={many ? `${signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'} على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'signature', title: many ? `توقيع المدير على كتاب ${from}` : 'توقيع المدير على الكتاب الجديد' })}>{signedByMe(r.id) ? <Check/> : <PenLine/>}{signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
-              </div>
-            </div>; })}
+            {signRows(replies, many)}
             <Button disabled={busy !== '' || !allSigned} onClick={() => void run('approve', () => supabase.rpc('director_approve', { _book: book.id }), 'أُحيل الكتاب إلى الإدارية (الصادر)')}>{spin('approve', <Send/>)}إحالة إلى الإدارية (الصادر)</Button>
             {!allSigned && <small>{many ? 'وقّع كل الكتب الجديدة أولاً لتفعيل الإحالة.' : 'وقّع الكتاب الجديد أولاً لتفعيل الإحالة.'}</small>}
           </>}

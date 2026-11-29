@@ -37,12 +37,18 @@ export function boxesOfBook(book: RecordRow, movements: Movement[] = []): Box[] 
     case 'director': case 'director_sign': return [DIRECTOR];
     case 'unit': {
       const open = movements.flatMap(m => m.book_id === book.id && !m.left_at && m.station === 'unit' && m.unit_id ? [m.unit_id] : []);
-      if (open.length) return [...new Set(open)];
       const single = value(book, 'unit_id');
-      return single ? [single] : [];
+      const units = open.length ? [...new Set(open)] : single ? [single] : [];
+      // With early replies on, an answer that came back waits at the director too while the other units still work.
+      return repliesAtDirector(book, movements) ? [...units, DIRECTOR] : units;
     }
     default: return [];
   }
+}
+
+/** True while a finished unit's answer waits at the director although other units still hold the book. */
+export function repliesAtDirector(book: RecordRow, movements: Movement[]) {
+  return value(book, 'stage') === 'unit' && movements.some(m => m.book_id === book.id && !m.left_at && m.station === 'director_sign');
 }
 
 /** The first mailbox that holds the book; null when it is archived or outside the cycle. */
