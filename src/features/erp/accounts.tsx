@@ -108,7 +108,7 @@ export function UnitsPanel({ data, root, now = Date.now() }: { data: ERPData; ro
 }
 
 /** Sidebar list: every directorate department and sector opens on its own page; the director adds and removes departments here. */
-export function SidebarUnits({ data, canManage, onDemo, section, onSection }: { data: ERPData; canManage: boolean; onDemo?: () => void; section?: string; onSection?: (section: string) => void }) {
+export function SidebarUnits({ data, canManage, onDemo, section, onSection, adminTab, onAdminTab }: { data: ERPData; canManage: boolean; onDemo?: () => void; section?: string; onSection?: (section: string) => void; adminTab?: string; onAdminTab?: (tab: string) => void }) {
   const { ask, dialogs } = useUnitDialogs();
   const books = data.records.filter(r => r.kind === 'book');
   const departments = data.records.filter(r => r.kind === 'department' && !r.sector_id && value(r, 'parent') !== REGISTRY);
@@ -121,14 +121,14 @@ export function SidebarUnits({ data, canManage, onDemo, section, onSection }: { 
   return <div className="side-units">
     <p className="nav-caption">أقسام المديرية{(canManage || onDemo) && <button aria-label="إضافة قسم" title="إضافة قسم" onClick={() => onDemo ? onDemo() : ask({ mode: 'unit', parentId: null, parentName: 'قسم داخل المديرية بحساب دخول خاص' })}><Plus/></button>}</p>
     {onSection && <div>
-      <Button variant="ghost" className={`nav-item ${section === 'books' ? 'active' : ''}`} onClick={() => onSection('books')}><Inbox/><span>الشؤون الإدارية</span><ChevronLeft/></Button>
-      <div className="admin-subnav"><Button variant="ghost" asChild={!onDemo} onClick={onDemo}>{onDemo ? <span>الوارد والصادر</span> : <Link to="/unit/$unitId" params={{ unitId: REGISTRY }}>الوارد والصادر</Link>}</Button>
+      <Button variant="ghost" className={`nav-item ${section === 'books' ? 'active' : ''}`} aria-expanded={section === 'books'} onClick={() => onSection('books')}><Inbox/><span>الشؤون الإدارية</span><ChevronLeft/></Button>
+      {section === 'books' && <nav className="admin-subnav" aria-label="داخل الشؤون الإدارية">
+        {([['incoming', 'الوارد'], ['outgoing', 'الصادر'], ['archive', 'الأرشفة']] as const).map(([tab, label]) => <Button key={tab} variant="ghost" className={adminTab === tab ? 'active' : ''} onClick={() => onAdminTab?.(tab)}>{label}</Button>)}
         {administrative.map(unit => onDemo ? <Button variant="ghost" key={unit.id} onClick={onDemo}>{unit.name}</Button> : <Button variant="ghost" key={unit.id} asChild><Link to="/unit/$unitId" params={{ unitId: unit.id }}>{unit.name}</Link></Button>)}
         {onDemo && administrative.length === 0 && <Button variant="ghost" onClick={onDemo}>شؤون المواطنين</Button>}
-      </div>
-      <Button variant="ghost" className={`nav-item ${section === 'fleet' ? 'active' : ''}`} onClick={() => onSection('fleet')}><Truck/><span>قسم الآليات</span></Button>
+      </nav>}
     </div>}
-    <ul>{departments.map(d => item(d, <GitBranch/>, canManage || Boolean(onDemo)))}</ul>
+    <ul>{departments.map(d => item(d, <GitBranch/>, canManage || Boolean(onDemo)))}{onSection && <li><Button variant="ghost" className={`side-unit-link ${section === 'fleet' ? 'active' : ''}`} onClick={() => onSection('fleet')}><Truck/><span>قسم الآليات</span></Button></li>}</ul>
     {departments.length === 0 && <small>لا توجد أقسام بعد</small>}
     <p className="nav-caption">القطاعات</p>
     <ul>{sectors.map(s => item(s, <Building2/>, false))}</ul>
