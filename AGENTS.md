@@ -34,3 +34,4 @@ use the editor.
 - Store municipal records in typed-kind ERP rows, movement timestamps separately, and signatures as immutable signer-owned rows; this keeps editable records separate from the audit history.
 - Enforce director and sector-manager permissions in database policies, never in client metadata; UI permissions only mirror these restrictions.
 - Use browser geolocation only after explicit opt-in while the page remains open, and save the latest location per signed-in user; a website does not provide background mobile tracking.
+- Keep book alert rules director-owned and alert snapshots immutable except read state; a single SQL-only scheduled task plus rule-save and movement-close triggers creates idempotent alerts even while the UI is closed.

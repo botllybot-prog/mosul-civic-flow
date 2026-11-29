@@ -14,6 +14,83 @@ export type Database = {
   }
   public: {
     Tables: {
+      book_alert_rules: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          threshold_minutes: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          threshold_minutes: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          threshold_minutes?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      book_alerts: {
+        Row: {
+          book_id: string
+          book_name: string
+          book_number: string
+          created_at: string
+          department: string
+          entered_at: string
+          exceeded_at: string
+          id: string
+          movement_id: string
+          read_at: string | null
+          threshold_minutes: number
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          book_name: string
+          book_number: string
+          created_at?: string
+          department: string
+          entered_at: string
+          exceeded_at: string
+          id?: string
+          movement_id: string
+          read_at?: string | null
+          threshold_minutes: number
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          book_name?: string
+          book_number?: string
+          created_at?: string
+          department?: string
+          entered_at?: string
+          exceeded_at?: string
+          id?: string
+          movement_id?: string
+          read_at?: string | null
+          threshold_minutes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "book_alerts_movement_id_fkey"
+            columns: ["movement_id"]
+            isOneToOne: false
+            referencedRelation: "book_movements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       book_movements: {
         Row: {
           actor_id: string | null
@@ -172,6 +249,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      generate_book_alerts: { Args: never; Returns: number }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
