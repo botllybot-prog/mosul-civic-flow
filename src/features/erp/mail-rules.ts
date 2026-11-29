@@ -1,4 +1,28 @@
-import { type RecordRow, type Movement, value } from './model';
+import { type ERPData, type RecordRow, type Movement, value } from './model';
+
+export function isCitizenAffairsName(name: string) { return /(?:شؤون|خدمات?)\s*المواطن(?:ين)?/.test(name); }
+export function displayUnitName(name: string) { return isCitizenAffairsName(name) ? 'الشؤون الإدارية' : name; }
+/** Keep old unit IDs routable while presenting the retired citizen-affairs unit as administrative affairs. */
+export function cleanUnitDisplayData(data: ERPData): ERPData {
+  return {
+    ...data,
+    records: data.records.map(record => {
+      const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload) ? { ...record.payload } : {};
+      const department = String(payload.department ?? '');
+      const sector = String(payload.sector ?? '');
+      return {
+        ...record,
+        name: record.kind === 'department' || record.kind === 'sector' ? displayUnitName(record.name) : record.name,
+        payload: {
+          ...payload,
+          ...(isCitizenAffairsName(department) ? { department: 'الشؤون الإدارية' } : {}),
+          ...(isCitizenAffairsName(sector) ? { sector: 'الشؤون الإدارية' } : {}),
+        },
+      };
+    }),
+    movements: data.movements.map(movement => isCitizenAffairsName(movement.department) ? { ...movement, department: 'الشؤون الإدارية' } : movement),
+  };
+}
 
 /** A mailbox: the registry (الإدارية), the director, or a department/sector id. */
 export type Box = string;

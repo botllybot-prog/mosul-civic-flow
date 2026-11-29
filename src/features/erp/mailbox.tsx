@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { type ERPData, type RecordRow, type Signature, dwellMinutes, duration, value } from './model';
-import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, repliesAtDirector, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, isMemo, sentBy, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
+import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, cleanUnitDisplayData, repliesAtDirector, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, isMemo, sentBy, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
 import { UnitsPanel } from './accounts';
 import { UnitFleet } from './unit-fleet';
 import { StorePanel } from './store';
@@ -25,6 +25,7 @@ type Tab = 'inbox' | 'handled' | 'sent' | 'archive' | 'all';
 type SignTarget = { bookId: string; kind: 'signature' | 'margin'; title: string };
 
 export function Mailbox({ data, box, openBook, compose = false }: { data: ERPData; box: string; openBook?: string; compose?: boolean }) {
+  data = cleanUnitDisplayData(data);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const admin = data.roles.some(r => r.role === 'admin');

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Building2, ChevronDown } from 'lucide-react';
 import { type RecordRow, type Signature, value } from './model';
-import { DIRECTOR, REGISTRY, toggleAll, toggleTarget } from './mail-rules';
+import { DIRECTOR, REGISTRY, displayUnitName, toggleAll, toggleTarget } from './mail-rules';
 
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
 export const when = (iso: string) => new Date(iso).toLocaleString('ar-IQ', { dateStyle: 'medium', timeStyle: 'short' });
@@ -10,7 +10,7 @@ export const readable = (message: string) => /[\u0600-\u06FF]/.test(message) ? m
 export function boxName(box: string, records: RecordRow[]) {
   if (box === REGISTRY) return 'الشؤون الإدارية • الوارد والصادر';
   if (box === DIRECTOR) return 'مكتب المدير';
-  return records.find(r => r.id === box)?.name ?? '';
+  return displayUnitName(records.find(r => r.id === box)?.name ?? '');
 }
 
 export type UnitGroup = { label: string; items: RecordRow[] };
@@ -30,9 +30,9 @@ export function PickUnits({ legend, groups, picked, onChange, subs = [] }: { leg
     <label className="mail-pick-all"><input type="checkbox" checked={all.length > 0 && all.every(id => picked.includes(id))} onChange={() => onChange(toggleAll(picked, all))}/>تحديد الكل</label>
     {groups.filter(g => g.items.length > 0).map(g => <div key={g.label} role="group" aria-label={g.label}><small>{g.label}</small>
       {g.items.map(u => { const kids = subs.filter(s => s.sector_id === u.id); const open = opened.includes(u.id) || kids.some(k => picked.includes(k.id)); return <div key={u.id} className="mail-pick-unit">
-        <div className="mail-pick-row"><label><input type="checkbox" checked={picked.includes(u.id)} onChange={() => onChange(toggleTarget(picked, u.id))}/>{u.name}</label>
-          {kids.length > 0 && <button type="button" className="mail-pick-toggle" aria-expanded={open} aria-label={`${open ? 'إخفاء' : 'عرض'} شعب ${u.name}`} onClick={() => setOpened(open ? opened.filter(id => id !== u.id) : [...opened, u.id])}>{kids.length} شعب<ChevronDown/></button>}</div>
-        {open && <div className="mail-pick-subs" role="group" aria-label={`شعب ${u.name}`}>{kids.map(k => <label key={k.id}><input type="checkbox" checked={picked.includes(k.id)} onChange={() => onChange(toggleTarget(picked, k.id))}/>{k.name}</label>)}</div>}
+        <div className="mail-pick-row"><label><input type="checkbox" checked={picked.includes(u.id)} onChange={() => onChange(toggleTarget(picked, u.id))}/>{displayUnitName(u.name)}</label>
+          {kids.length > 0 && <button type="button" className="mail-pick-toggle" aria-expanded={open} aria-label={`${open ? 'إخفاء' : 'عرض'} شعب ${displayUnitName(u.name)}`} onClick={() => setOpened(open ? opened.filter(id => id !== u.id) : [...opened, u.id])}>{kids.length} شعب<ChevronDown/></button>}</div>
+        {open && <div className="mail-pick-subs" role="group" aria-label={`شعب ${displayUnitName(u.name)}`}>{kids.map(k => <label key={k.id}><input type="checkbox" checked={picked.includes(k.id)} onChange={() => onChange(toggleTarget(picked, k.id))}/>{displayUnitName(k.name)}</label>)}</div>}
       </div>; })}
     </div>)}
   </fieldset>;
