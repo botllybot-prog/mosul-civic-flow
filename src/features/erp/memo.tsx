@@ -7,7 +7,7 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { type ERPData, type RecordRow, dwellMinutes, duration, value } from './model';
 import { DIRECTOR, REGISTRY, answersTo, canRegistryRefer, memoRole, memoTargets, stageLabels } from './mail-rules';
-import { Paper, PickUnits, readable, today, when } from './paper';
+import { Paper, PickUnits, splitUnits, readable, today, when } from './paper';
 import { SignatureCanvas } from './signature';
 import { MarginEditor } from './margin-editor';
 import { RegistryReferral } from './registry-referral';
@@ -134,11 +134,10 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign('signature')}>{signed ? <Check/> : <PenLine/>}{signed ? 'تم التوقيع' : 'توقيع الكتاب'}</Button>
             </div>
             <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('send', () => supabase.rpc('memo_send', { _id: book.id, _targets: targets }), targets.length > 1 ? `أُرسل الكتاب إلى ${targets.length} جهات` : 'أُرسل الكتاب إلى الجهة المحددة'); }}>
-              {reminderTo ? <p className="text-primary">تذكير موجَّه إلى: {reminderTo.name}</p> : initialTarget ? <label className="field">إلى القسم أو القطاع<select value={targets[0] ?? ''} onChange={event => setTargets(event.target.value ? [event.target.value] : [])}><option value="">اختر الجهة</option><option value={REGISTRY}>الشؤون الإدارية</option>{units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label> : <PickUnits legend="موجَّه إلى" picked={targets} onChange={setTargets} groups={[
+              {reminderTo ? <p className="text-primary">تذكير موجَّه إلى: {reminderTo.name}</p> : initialTarget ? <label className="field">إلى القسم أو القطاع<select value={targets[0] ?? ''} onChange={event => setTargets(event.target.value ? [event.target.value] : [])}><option value="">اختر الجهة</option><option value={REGISTRY}>الشؤون الإدارية</option>{units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label> : <PickUnits legend="موجَّه إلى" picked={targets} onChange={setTargets} subs={pick(splitUnits(units).subs)} groups={[
                 { label: 'الإدارة', items: pick([box(DIRECTOR, 'المدير'), box(REGISTRY, 'الشؤون الإدارية')]) },
-                { label: 'أقسام المديرية', items: pick(units.filter(u => u.kind === 'department' && !u.sector_id)) },
-                { label: 'القطاعات', items: pick(units.filter(u => u.kind === 'sector')) },
-                { label: 'أقسام وشعب القطاعات', items: pick(units.filter(u => u.kind === 'department' && u.sector_id)) },
+                { label: 'الأقسام', items: pick(splitUnits(units).departments) },
+                { label: 'القطاعات', items: pick(splitUnits(units).sectors) },
               ]}/>}
               <Button disabled={busy !== '' || !signed || targets.length === 0}>{spin('send', <Send/>)}{reminderTo ? 'إرسال التذكير' : targets.length > 1 ? `إرسال إلى ${targets.length} جهات` : 'إرسال الكتاب'}</Button>
               {!signed ? <small>وقّع الكتاب أولاً لتفعيل الإرسال.</small> : targets.length === 0 && <small>حدّد جهة واحدة على الأقل.</small>}

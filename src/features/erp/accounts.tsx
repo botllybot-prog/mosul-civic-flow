@@ -3,14 +3,14 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
-import { Building2, ChevronLeft, GitBranch, Inbox, KeyRound, Loader2, Plus, Trash2, Truck, UserPlus } from 'lucide-react';
+import { Building2, ChevronDown, ChevronLeft, GitBranch, Inbox, KeyRound, Loader2, Plus, Trash2, Truck, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { type ERPData, type RecordRow, type UnitAccount, duration, value } from './model';
 import { DIRECTOR, REGISTRY, boxStats, inboxOf } from './mail-rules';
 import { createUnit, createUnitAccount, deleteUnit, deleteUnitAccount, resetUnitPassword } from './accounts.functions';
 
-type Unit = { id: string; name: string; type: string; icon: typeof Building2; child: boolean; removable: boolean; parent: boolean };
+type Unit = { id: string; name: string; type: string; icon: typeof Building2; child: boolean; removable: boolean; parent: boolean; subCount: number };
 type Pending =
   | { mode: 'unit'; parentId: string | null; parentName: string }
   | { mode: 'account'; unit: { id: string; name: string } }
@@ -77,12 +77,15 @@ export function UnitsPanel({ data, root, now = Date.now() }: { data: ERPData; ro
   const books = data.records.filter(r => r.kind === 'book');
   const sectors = data.records.filter(r => r.kind === 'sector');
   const departments = data.records.filter(r => r.kind === 'department');
-  const sections = (parent: RecordRow): Unit[] => departments.filter(d => d.sector_id === parent.id).map(d => ({ id: d.id, name: d.name, type: `شعبة تابعة إلى ${parent.name}`, icon: GitBranch, child: true, removable: true, parent: false }));
+  const sections = (parent: RecordRow): Unit[] => departments.filter(d => d.sector_id === parent.id).map(d => ({ id: d.id, name: d.name, type: `شعبة تابعة إلى ${parent.name}`, icon: GitBranch, child: true, removable: true, parent: false, subCount: 0 }));
+  const [opened, setOpened] = useState<string[]>([]);
+  const subCount = (parent: RecordRow) => departments.filter(d => d.sector_id === parent.id).length;
+  const shown = (parent: RecordRow) => opened.includes(parent.id) ? sections(parent) : [];
   const units: Unit[] = root ? sections(root) : [
-    { id: DIRECTOR, name: 'مكتب المدير', type: 'إدارة البلدية', icon: Building2, child: false, removable: false, parent: false },
-    { id: REGISTRY, name: 'الشؤون الإدارية • الوارد والصادر', type: 'قسم في المديرية', icon: Inbox, child: false, removable: false, parent: false },
-    ...departments.filter(d => !d.sector_id).flatMap(d => [{ id: d.id, name: d.name, type: 'قسم في المديرية', icon: GitBranch, child: false, removable: true, parent: true }, ...sections(d)]),
-    ...sectors.flatMap(s => [{ id: s.id, name: s.name, type: 'قطاع', icon: Building2, child: false, removable: false, parent: true }, ...sections(s)]),
+    { id: DIRECTOR, name: 'مكتب المدير', type: 'إدارة البلدية', icon: Building2, child: false, removable: false, parent: false, subCount: 0 },
+    { id: REGISTRY, name: 'الشؤون الإدارية • الوارد والصادر', type: 'قسم في المديرية', icon: Inbox, child: false, removable: false, parent: false, subCount: 0 },
+    ...departments.filter(d => !d.sector_id).flatMap(d => [{ id: d.id, name: d.name, type: 'قسم في المديرية', icon: GitBranch, child: false, removable: true, parent: true, subCount: subCount(d) }, ...shown(d)]),
+    ...sectors.flatMap(s => [{ id: s.id, name: s.name, type: 'قطاع', icon: Building2, child: false, removable: false, parent: true, subCount: subCount(s) }, ...shown(s)]),
   ];
   const accountsOf = (unit: Unit) => data.accounts.filter(a => unit.id === REGISTRY ? a.kind === 'registry' : a.unit_id === unit.id);
 
@@ -92,7 +95,7 @@ export function UnitsPanel({ data, root, now = Date.now() }: { data: ERPData; ro
     {units.length === 0 && <p className="empty-state">لا توجد شعب بعد. أضف شعبة لتنشئ حساب مسؤولها.</p>}
     <ul className="units-list">{units.map(unit => { const accounts = accountsOf(unit); const stats = boxStats(unit.id, books, data.movements, now); return <li key={unit.id} className={unit.child ? 'is-child' : ''}>
       <span className="unit-icon"><unit.icon/></span>
-      <div className="unit-name"><strong>{unit.name}</strong><small>{unit.type}</small></div>
+      <div className="unit-name"><strong>{unit.name}</strong><small>{unit.type}</small>{unit.subCount > 0 && <button type="button" className="unit-toggle" aria-expanded={opened.includes(unit.id)} aria-label={`${opened.includes(unit.id) ? 'إخفاء' : 'عرض'} شعب ${unit.name}`} onClick={() => setOpened(opened.includes(unit.id) ? opened.filter(id => id !== unit.id) : [...opened, unit.id])}>{unit.subCount} شعب<ChevronDown/></button>}</div>
       <div className="unit-stats" aria-label={`خلاصة ${unit.name}`}>
         <div className="unit-progress" role="img" aria-label={`نسبة الإنجاز ${stats.percent}%`}><span style={{ width: `${stats.percent}%` }}/></div>
         {stats.received === 0 ? <small>لم تصلها معاملات بعد</small> : <small><b>{stats.percent}%</b> إنجاز • وارد {stats.received} • منجز {stats.done} • معلق {stats.waiting} • متوسط المعاملة {duration(stats.averageMinutes)}</small>}

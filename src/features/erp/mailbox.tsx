@@ -14,7 +14,7 @@ import { StorePanel } from './store';
 import { isStore } from './store-rules';
 import { SignatureCanvas } from './signature';
 import { MarginEditor } from './margin-editor';
-import { Paper, PickUnits, boxName, readable, today, when } from './paper';
+import { Paper, PickUnits, splitUnits, boxName, readable, today, when } from './paper';
 import { MemoCompose, MemoWorkspace, type MemoForm } from './memo';
 import { RegistryReferral } from './registry-referral';
 import { ExternalReferral } from './external-referral';
@@ -269,10 +269,9 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'signature', title: 'توقيع المدير' })}>{signedByMe(book.id) ? <Check/> : <PenLine/>}{signedByMe(book.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
             </div>
             <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('refer', () => supabase.rpc('director_refer_many', { _book: book.id, _units: targets, _early: early }), targets.length > 1 ? `أُحيل الكتاب إلى ${targets.length} جهات` : 'أُحيل الكتاب إلى الجهة المعنية'); }}>
-              <PickUnits legend="إحالة إلى" picked={targets} onChange={setTargets} groups={[
-                { label: 'أقسام المديرية', items: units.filter(u => u.kind === 'department' && !u.sector_id) },
-                { label: 'القطاعات', items: units.filter(u => u.kind === 'sector') },
-                { label: 'أقسام وشعب القطاعات', items: units.filter(u => u.kind === 'department' && u.sector_id) },
+              <PickUnits legend="إحالة إلى" picked={targets} onChange={setTargets} subs={splitUnits(units).subs} groups={[
+                { label: 'الأقسام', items: splitUnits(units).departments },
+                { label: 'القطاعات', items: splitUnits(units).sectors },
               ]}/>
               <label className="mail-early"><input type="checkbox" checked={early} onChange={e => setEarly(e.target.checked)}/><span>استلام جواب كل جهة فور إنجازها<small>يبقى مسار الكتاب مفتوحاً، ولا يُغلق إلا بعد اكتمال جميع الجهات.</small></span></label>
               <Button disabled={busy !== '' || !signedByMe(book.id) || targets.length === 0}>{spin('refer', <Send/>)}{targets.length > 1 ? `إحالة الكتاب إلى ${targets.length} جهات` : 'إحالة الكتاب'}</Button>

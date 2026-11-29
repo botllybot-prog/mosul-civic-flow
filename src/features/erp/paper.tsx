@@ -1,4 +1,5 @@
-import { Building2 } from 'lucide-react';
+import { useState } from 'react';
+import { Building2, ChevronDown } from 'lucide-react';
 import { type RecordRow, type Signature, value } from './model';
 import { DIRECTOR, REGISTRY, toggleAll, toggleTarget } from './mail-rules';
 
@@ -13,14 +14,26 @@ export function boxName(box: string, records: RecordRow[]) {
 }
 
 export type UnitGroup = { label: string; items: RecordRow[] };
-/** Tick boxes for the units that should receive the book, with one box that ticks them all. */
-export function PickUnits({ legend, groups, picked, onChange }: { legend: string; groups: UnitGroup[]; picked: string[]; onChange: (next: string[]) => void }) {
+/** Top-level departments and sectors, and the sections that sit under them (`sector_id` names the parent). */
+export function splitUnits(units: RecordRow[]) {
+  return { departments: units.filter(u => u.kind === 'department' && !u.sector_id), sectors: units.filter(u => u.kind === 'sector'), subs: units.filter(u => u.kind === 'department' && u.sector_id) };
+}
+/**
+ * Tick boxes for the units that should receive the book, with one box that ticks them all.
+ * `subs` are sections; they stay hidden until their parent row is opened, and "tick all" never includes them.
+ */
+export function PickUnits({ legend, groups, picked, onChange, subs = [] }: { legend: string; groups: UnitGroup[]; picked: string[]; onChange: (next: string[]) => void; subs?: RecordRow[] }) {
   const all = groups.flatMap(g => g.items.map(u => u.id));
+  const [opened, setOpened] = useState<string[]>([]);
   return <fieldset className="mail-pick">
     <legend>{legend}{picked.length > 0 && <span className="count-label">{picked.length} محددة</span>}</legend>
     <label className="mail-pick-all"><input type="checkbox" checked={all.length > 0 && all.every(id => picked.includes(id))} onChange={() => onChange(toggleAll(picked, all))}/>تحديد الكل</label>
     {groups.filter(g => g.items.length > 0).map(g => <div key={g.label} role="group" aria-label={g.label}><small>{g.label}</small>
-      {g.items.map(u => <label key={u.id}><input type="checkbox" checked={picked.includes(u.id)} onChange={() => onChange(toggleTarget(picked, u.id))}/>{u.name}</label>)}
+      {g.items.map(u => { const kids = subs.filter(s => s.sector_id === u.id); const open = opened.includes(u.id) || kids.some(k => picked.includes(k.id)); return <div key={u.id} className="mail-pick-unit">
+        <div className="mail-pick-row"><label><input type="checkbox" checked={picked.includes(u.id)} onChange={() => onChange(toggleTarget(picked, u.id))}/>{u.name}</label>
+          {kids.length > 0 && <button type="button" className="mail-pick-toggle" aria-expanded={open} aria-label={`${open ? 'إخفاء' : 'عرض'} شعب ${u.name}`} onClick={() => setOpened(open ? opened.filter(id => id !== u.id) : [...opened, u.id])}>{kids.length} شعب<ChevronDown/></button>}</div>
+        {open && <div className="mail-pick-subs" role="group" aria-label={`شعب ${u.name}`}>{kids.map(k => <label key={k.id}><input type="checkbox" checked={picked.includes(k.id)} onChange={() => onChange(toggleTarget(picked, k.id))}/>{k.name}</label>)}</div>}
+      </div>; })}
     </div>)}
   </fieldset>;
 }
