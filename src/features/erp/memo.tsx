@@ -6,10 +6,13 @@ import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { type ERPData, type RecordRow, dwellMinutes, duration, value } from './model';
-import { DIRECTOR, REGISTRY, answersTo, memoRole, memoTargets, stageLabels } from './mail-rules';
+import { DIRECTOR, REGISTRY, answersTo, canRegistryRefer, memoRole, memoTargets, stageLabels } from './mail-rules';
 import { Paper, PickUnits, readable, today, when } from './paper';
 import { SignatureCanvas } from './signature';
 import { MarginEditor } from './margin-editor';
+import { RegistryReferral } from './registry-referral';
+import { ExternalReferral } from './external-referral';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 /** What the letter form starts from: an existing draft, a letter being answered, or a book to attach. */
 export type MemoForm = { draft?: RecordRow; replyTo?: RecordRow; linked?: RecordRow; reminderTo?: RecordRow; directorMemo?: boolean };
@@ -50,7 +53,7 @@ export function MemoCompose({ data, form, onDone }: { data: ERPData; form: MemoF
   </>;
 }
 
-export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompose, reminderTo, initialTarget }: { book: RecordRow; data: ERPData; mine: string | null; now: number; refresh: () => Promise<void>; onOpen: (id: string) => void; onCompose: (form: MemoForm) => void; reminderTo?: RecordRow; initialTarget?: string }) {
+export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompose, reminderTo, initialTarget, viewingBox }: { book: RecordRow; data: ERPData; mine: string | null; now: number; refresh: () => Promise<void>; onOpen: (id: string) => void; onCompose: (form: MemoForm) => void; reminderTo?: RecordRow; initialTarget?: string; viewingBox?: string }) {
   const books = data.records.filter(r => r.kind === 'book');
   const units = data.records.filter(r => r.kind === 'sector' || r.kind === 'department');
   const stage = value(book, 'stage');
@@ -68,6 +71,8 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
   const answers = answersTo(book, books);
   const attachments = data.attachments.filter(a => a.book_id === book.id);
   const movements = data.movements.filter(m => m.book_id === book.id);
+  const registryReferral = canRegistryRefer(book, mine, data.roles.some(r => r.role === 'admin'), viewingBox ?? mine ?? '', movements);
+  const previousRecipients = new Set(movements.filter(m => m.station === 'memo').map(m => m.unit_id));
   const allowed = new Set(mine ? memoTargets(mine, [DIRECTOR, REGISTRY, ...units.map(u => u.id)]) : []);
   const pick = (items: RecordRow[]) => items.filter(u => allowed.has(u.id));
 
@@ -147,6 +152,8 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
             <Button variant="outline" disabled={busy !== ''} onClick={() => void run('close', () => supabase.rpc('memo_close', { _id: book.id }), 'حُفظ الكتاب بعد الاطلاع')}>{spin('close', <Check/>)}تم الاطلاع والحفظ</Button>
           </>}
         </section>
+        {registryReferral && <RegistryReferral book={book} units={units.filter(unit => !previousRecipients.has(unit.id))} busy={busy !== ''} onSend={targets => run('refer', () => supabase.rpc('registry_refer_many', { _book: book.id, _units: targets }), `أُحيل الكتاب إلى ${targets.length} جهات`)}/>}
+        {!registryReferral && (mine === REGISTRY || data.roles.some(r => r.role === 'admin')) && <Tabs defaultValue="book" dir="rtl"><TabsList className="grid w-full grid-cols-2"><TabsTrigger value="book">الكتاب</TabsTrigger><TabsTrigger value="external">إرسال خارجي</TabsTrigger></TabsList><TabsContent value="external"><ExternalReferral book={book}/></TabsContent></Tabs>}
         {answers.length > 0 && <section className="mail-attachments" aria-label="الأجوبة الواصلة"><h3><Reply/>الأجوبة الواصلة <span className="count-label">{answers.length}</span></h3>
           <ul>{answers.map(a => <li key={a.id}><button onClick={() => onOpen(a.id)} aria-label={`فتح جواب ${value(a, 'source')}`}><FileText/><span>{value(a, 'source')}: {a.name}</span><small dir="ltr">{value(a, 'reply_number')}</small></button></li>)}</ul>
         </section>}

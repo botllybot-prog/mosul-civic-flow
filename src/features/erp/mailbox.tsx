@@ -16,6 +16,9 @@ import { SignatureCanvas } from './signature';
 import { MarginEditor } from './margin-editor';
 import { Paper, PickUnits, boxName, readable, today, when } from './paper';
 import { MemoCompose, MemoWorkspace, type MemoForm } from './memo';
+import { RegistryReferral } from './registry-referral';
+import { ExternalReferral } from './external-referral';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 export { boxName };
 
 type Tab = 'inbox' | 'handled' | 'sent' | 'archive' | 'all';
@@ -122,7 +125,7 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
         {unitRecord && <UnitFleet data={data} unit={unitRecord}/>}
       </>}
     </main>
-    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} {...(reminder?.bookId === active.id ? { reminderTo: reminder.unit } : {})} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={() => { setActiveId(null); setMemoForm({ linked: active }); }}/>)}</DialogContent></Dialog>
+    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} viewingBox={box} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} {...(reminder?.bookId === active.id ? { reminderTo: reminder.unit } : {})} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={() => { setActiveId(null); setMemoForm({ linked: active }); }}/>)}</DialogContent></Dialog>
     <Dialog open={memoForm !== null} onOpenChange={o => { if (!o) setMemoForm(null); }}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto">{memoForm && <MemoCompose data={data} form={memoForm} onDone={async id => { setReminder(memoForm.reminderTo ? { bookId: id, unit: memoForm.reminderTo } : null); setMemoForm(null); await refresh(); setTab('sent'); setActiveId(id); }}/>}</DialogContent></Dialog>
     <Dialog open={composing} onOpenChange={setComposing}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto"><DialogTitle className="text-right">تسجيل كتاب وارد</DialogTitle><DialogDescription className="text-right">يأخذ الكتاب رقماً تسلسلياً وتاريخ اليوم، ويمكن تغييرهما يدوياً.</DialogDescription>{composing && <Compose onDone={async id => { setComposing(false); await refresh(); setActiveId(id); }}/>}</DialogContent></Dialog>
   </div>;
@@ -257,6 +260,7 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'signature', title: 'توقيع شعبة الوارد' })}><PenLine/>توقيع</Button>
             </div>
             <Button disabled={busy !== ''} onClick={() => void run('send', () => supabase.rpc('send_to_director', { _book: book.id }), 'أُحيل الكتاب إلى المدير')}>{spin('send', <Send/>)}إحالة إلى المدير</Button>
+            <RegistryReferral book={book} units={units} busy={busy !== ''} onSend={targets => run('refer', () => supabase.rpc('registry_refer_many', { _book: book.id, _units: targets }), `أُحيل الكتاب إلى ${targets.length} جهات`)}/>
           </>}
           {act && stage === 'director' && <>
             <p>اكتب هامشك على الكتاب، وقّع، ثم حدّد الأقسام والقطاعات المعنية؛ يمكن اختيار أكثر من جهة.</p>
@@ -314,6 +318,7 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
             </form>
           </>}
         </section>
+        {stage !== 'registry_in' && (admin || mine === REGISTRY) && <Tabs defaultValue="book" dir="rtl"><TabsList className="grid w-full grid-cols-2"><TabsTrigger value="book">الكتاب</TabsTrigger><TabsTrigger value="external">إرسال خارجي</TabsTrigger></TabsList><TabsContent value="external"><ExternalReferral book={book}/></TabsContent></Tabs>}
         <section className="mail-attachments" aria-label="المرفقات">
           <h3><Paperclip/>المرفقات والأوليات <span className="count-label">{attachments.length}</span></h3>
           {attachments.length === 0 && <p>لا توجد مرفقات.</p>}

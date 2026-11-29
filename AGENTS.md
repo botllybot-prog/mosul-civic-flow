@@ -30,6 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
+- External recipients use external_agencies, never municipal account rows; external_dispatch_save stores immutable document/signature/recipient snapshots for PDF download with html2canvas-pro and jsPDF, without changing internal routing or claiming actual delivery.
+- Registry circulation uses registry_refer_many for incoming official books and received memos; it creates authorized mailbox movements without copying documents or signatures, preserving recipient privacy and existing reply flows.
 - Dashboard department creation reuses the shared unit dialogs, and sector completion reuses boxStats; presentation changes must not introduce a separate creation or progress calculation flow.
 - Director margin entry uses a shared handwriting/typing editor; render typed Arabic to a wrapped PNG and save through the existing immutable margin insert so audit permissions and paper rendering stay unchanged.
 - Director reminders reuse the signed memo save/send/reply flow with the visited unit preselected; this keeps recipient privacy, inbox notifications and replies under existing mailbox authorization.

@@ -238,6 +238,74 @@ export type Database = {
         }
         Relationships: []
       }
+      external_agencies: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          name: string
+          official_name: string
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          id?: string
+          name: string
+          official_name?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          name?: string
+          official_name?: string
+        }
+        Relationships: []
+      }
+      external_dispatches: {
+        Row: {
+          book_id: string
+          book_snapshot: Json
+          created_at: string
+          id: string
+          out_date: string
+          out_number: string
+          recipients: Json
+          signatures_snapshot: Json
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          book_snapshot: Json
+          created_at?: string
+          id?: string
+          out_date: string
+          out_number: string
+          recipients: Json
+          signatures_snapshot: Json
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          book_snapshot?: Json
+          created_at?: string
+          id?: string
+          out_date?: string
+          out_number?: string
+          recipients?: Json
+          signatures_snapshot?: Json
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "external_dispatches_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "erp_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gps_locations: {
         Row: {
           accuracy: number | null
@@ -460,6 +528,15 @@ export type Database = {
         Args: { _book: string; _early?: boolean; _units: string[] }
         Returns: undefined
       }
+      external_dispatch_save: {
+        Args: {
+          _agencies: string[]
+          _book: string
+          _date: string
+          _number: string
+        }
+        Returns: string
+      }
       generate_book_alerts: { Args: never; Returns: number }
       has_role: {
         Args: {
@@ -514,6 +591,10 @@ export type Database = {
           _subject: string
         }
         Returns: string
+      }
+      registry_refer_many: {
+        Args: { _book: string; _units: string[] }
+        Returns: undefined
       }
       route_book: {
         Args: { _book_id: string; _department: string }

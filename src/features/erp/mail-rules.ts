@@ -66,6 +66,12 @@ export function answersTo(book: RecordRow, books: RecordRow[]) { return books.fi
 /** A letter can go to any mailbox except the one that writes it. */
 export function memoTargets(mine: Box, all: Box[]) { return all.filter(id => id !== mine); }
 
+/** Registry circulation is available only from its incoming mailbox, never from a completed or other unit's book. */
+export function canRegistryRefer(book: RecordRow, mine: Box | null, admin: boolean, viewingBox: Box, movements: Movement[]) {
+  if (viewingBox !== REGISTRY || (mine !== REGISTRY && !admin)) return false;
+  return value(book, 'stage') === 'registry_in' || (value(book, 'stage') === 'memo' && boxesOfBook(book, movements).includes(REGISTRY));
+}
+
 /** True while a finished unit's answer waits at the director although other units still hold the book. */
 export function repliesAtDirector(book: RecordRow, movements: Movement[]) {
   return value(book, 'stage') === 'unit' && movements.some(m => m.book_id === book.id && !m.left_at && m.station === 'director_sign');
