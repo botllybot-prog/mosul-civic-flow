@@ -29,6 +29,13 @@
       "when": 1795930981789,
       "tag": "0003_enable_book_alert_scheduler",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795931240437,
+      "tag": "0004_protect_book_alert_snapshots",
+      "breakpoints": true
     }
   ]
 }
