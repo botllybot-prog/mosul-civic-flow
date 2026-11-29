@@ -147,3 +147,23 @@ export function boxStats(box: Box, books: RecordRow[], movements: Movement[], no
     slowest,
   };
 }
+
+/** Official books that entered through the registry: no answers and no internal letters. */
+export function officialBooks(books: RecordRow[]) { return books.filter(b => !isReply(b) && !isMemo(b) && value(b, 'from_box') === ''); }
+/**
+ * Two separate completion shares, counted from the real records only:
+ * official books are done once archived; a sent memo is done once an answer to it was sent back.
+ */
+export function completionShares(books: RecordRow[]) {
+  const official = officialBooks(books);
+  const archived = official.filter(b => value(b, 'stage') === 'archived').length;
+  const signing = official.filter(b => value(b, 'stage') === 'director_sign').length;
+  const memos = books.filter(b => isMemo(b) && value(b, 'stage') !== 'memo_draft' && value(b, 'reply_to') === '');
+  const answered = memos.filter(m => answersTo(m, books).length > 0).length;
+  const filed = memos.filter(m => value(m, 'stage') === 'memo_done' && answersTo(m, books).length === 0).length;
+  const share = (part: number, total: number) => total ? Math.round(part / total * 100) : 0;
+  return {
+    books: { total: official.length, done: archived, signing, progress: official.length - archived - signing, percent: share(archived, official.length) },
+    memos: { total: memos.length, answered, filed, waiting: memos.length - answered - filed, percent: share(answered, memos.length) },
+  };
+}

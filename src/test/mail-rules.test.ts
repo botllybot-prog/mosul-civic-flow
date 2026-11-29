@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { RecordRow, Movement } from '@/features/erp/model';
-import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
+import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, completionShares, handledBy, inboxOf, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
 
 const book = (id: string, payload: Record<string, string>): RecordRow => ({ id, kind: 'book', name: id, payload, sector_id: null, created_at: '2026-11-29T06:00:00Z' });
 const move = (id: string, book_id: string, station: string, unit_id: string | null, left_at: string | null, seen_at: string | null = null): Movement => ({ id, book_id, department: station, station, unit_id, entered_at: '2026-11-29T06:00:00Z', left_at, seen_at, actor_id: null });
@@ -134,5 +134,32 @@ describe('دورة الكتاب الوارد', () => {
   });
   it('مراسلات الأقسام: لا توجَّه الجهة الكتاب إلى نفسها', () => {
     expect(memoTargets(zuhoor, [DIRECTOR, REGISTRY, zuhoor, nergal])).toEqual([DIRECTOR, REGISTRY, nergal]);
+  });
+});
+
+describe('نسب الإنجاز في لوحة المدير', () => {
+  it('لا توجد نسبة عند عدم وجود كتب أو مذكرات', () => {
+    const shares = completionShares([]);
+    expect(shares.books).toMatchObject({ total: 0, percent: 0 });
+    expect(shares.memos).toMatchObject({ total: 0, percent: 0 });
+  });
+  it('نسبة إنجاز الكتب تُحسب من الكتب الواردة المؤرشفة فقط، دون الأجوبة والمذكرات', () => {
+    const books = [
+      book('a', { stage: 'archived' }), book('ra', { stage: 'archived', parent_id: 'a' }),
+      book('b', { stage: 'unit' }), book('c', { stage: 'director_sign' }), book('d', { stage: 'registry_in' }),
+      book('m', { stage: 'memo', from_box: 'director' }),
+    ];
+    expect(completionShares(books).books).toEqual({ total: 4, done: 1, signing: 1, progress: 2, percent: 25 });
+  });
+  it('نسبة الإجابة على المذكرات منفصلة: تُحتسب المذكرة مجابة عند وصول جواب مرسل لها', () => {
+    const books = [
+      book('a', { stage: 'archived' }),
+      book('m1', { stage: 'memo_done', from_box: 'director' }), book('r1', { stage: 'memo_done', from_box: zuhoor, reply_to: 'm1' }),
+      book('m2', { stage: 'memo', from_box: 'director' }), book('r2', { stage: 'memo_draft', from_box: nergal, reply_to: 'm2' }),
+      book('m3', { stage: 'memo_done', from_box: zuhoor }),
+      book('m4', { stage: 'memo_draft', from_box: zuhoor }),
+    ];
+    expect(completionShares(books).memos).toEqual({ total: 3, answered: 1, filed: 1, waiting: 1, percent: 33 });
+    expect(completionShares(books).books.percent).toBe(100);
   });
 });
