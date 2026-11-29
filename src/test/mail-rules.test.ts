@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { RecordRow, Movement } from '@/features/erp/model';
-import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, replyOf, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
+import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
 
 const book = (id: string, payload: Record<string, string>): RecordRow => ({ id, kind: 'book', name: id, payload, sector_id: null, created_at: '2026-11-29T06:00:00Z' });
 const move = (id: string, book_id: string, station: string, unit_id: string | null, left_at: string | null, seen_at: string | null = null): Movement => ({ id, book_id, department: station, station, unit_id, entered_at: '2026-11-29T06:00:00Z', left_at, seen_at, actor_id: null });
@@ -104,5 +104,35 @@ describe('دورة الكتاب الوارد', () => {
     expect(stats.slowest?.book.id).toBe('b');
     expect(stats.slowest?.minutes).toBe(180);
     expect(boxStats(nergal, books, moves, now)).toMatchObject({ received: 0, percent: 0, slowest: null });
+  });
+  it('مراسلات الأقسام: الكتاب يصل بريد الجهات المحددة فقط، والمدير منها إن اختير', () => {
+    const memo = book('k', { stage: 'memo', from_box: zuhoor });
+    const moves = [move('m1', 'k', 'memo', nergal, null), move('m2', 'k', 'memo_director', null, null)];
+    expect(inboxOf(nergal, [memo], moves).map(b => b.id)).toEqual(['k']);
+    expect(inboxOf(DIRECTOR, [memo], moves).map(b => b.id)).toEqual(['k']);
+    expect(inboxOf(REGISTRY, [memo], moves)).toEqual([]);
+    expect(inboxOf(zuhoor, [memo], moves)).toEqual([]);
+    expect(unseenIn(nergal, [memo], moves)).toHaveLength(1);
+    expect(memoRole(memo, nergal, moves)).toBe('received');
+    expect(memoRole(memo, zuhoor, moves)).toBeNull();
+    expect(sentBy(zuhoor, [memo]).map(b => b.id)).toEqual(['k']);
+  });
+  it('مراسلات الأقسام: المسودة تبقى عند الجهة التي أعدّتها ولا تصل أحداً قبل الإرسال', () => {
+    const draft = book('k', { stage: 'memo_draft', from_box: zuhoor });
+    expect(inboxOf(nergal, [draft], [])).toEqual([]);
+    expect(memoRole(draft, zuhoor, [])).toBe('draft');
+    expect(memoRole(draft, nergal, [])).toBeNull();
+    expect(boxStats(zuhoor, [draft], [], 0).outgoing).toBe(0);
+  });
+  it('مراسلات الأقسام: الجهة التي أجابت أو حفظت يخرج الكتاب من بريدها ويبقى عند غيرها', () => {
+    const memo = book('k', { stage: 'memo', from_box: zuhoor });
+    const moves = [move('m1', 'k', 'memo', nergal, '2026-11-29T09:00:00Z'), move('m2', 'k', 'memo_director', null, null)];
+    expect(inboxOf(nergal, [memo], moves)).toEqual([]);
+    expect(handledBy(nergal, [memo], moves).map(b => b.id)).toEqual(['k']);
+    expect(inboxOf(DIRECTOR, [memo], moves).map(b => b.id)).toEqual(['k']);
+    expect(boxStats(zuhoor, [memo], moves, 0).outgoing).toBe(1);
+  });
+  it('مراسلات الأقسام: لا توجَّه الجهة الكتاب إلى نفسها', () => {
+    expect(memoTargets(zuhoor, [DIRECTOR, REGISTRY, zuhoor, nergal])).toEqual([DIRECTOR, REGISTRY, nergal]);
   });
 });

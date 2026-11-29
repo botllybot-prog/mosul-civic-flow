@@ -85,6 +85,13 @@
       "when": 1795952011342,
       "tag": "0011_early_replies_option",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795953020166,
+      "tag": "0012_internal_letters_and_memos",
+      "breakpoints": true
     }
   ]
 }

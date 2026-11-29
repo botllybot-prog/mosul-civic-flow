@@ -12,6 +12,9 @@ export const stageLabels: Record<string, string> = {
   director_sign: 'بانتظار توقيع المدير',
   registry_out: 'الإدارية • الصادر',
   archived: 'مؤرشف',
+  memo_draft: 'مسودة • لم تُرسل بعد',
+  memo: 'مراسلة داخلية • بانتظار الاطلاع',
+  memo_done: 'مراسلة داخلية • مكتملة',
 };
 
 export const stageSteps = [
@@ -42,9 +45,26 @@ export function boxesOfBook(book: RecordRow, movements: Movement[] = []): Box[] 
       // With early replies on, an answer that came back waits at the director too while the other units still work.
       return repliesAtDirector(book, movements) ? [...units, DIRECTOR] : units;
     }
+    // An internal letter waits in the mailbox of every recipient that has not answered or filed it yet.
+    case 'memo': return [...new Set(movements.flatMap(m => { const box = m.book_id === book.id && !m.left_at ? boxOfMovement(m) : null; return box ? [box] : []; }))];
     default: return [];
   }
 }
+
+/** An internal letter or memo a unit writes itself, unlike a book that entered through the registry. */
+export function isMemo(book: RecordRow) { return value(book, 'stage').startsWith('memo'); }
+/** Letters and memos a box wrote, newest first; drafts included. */
+export function sentBy(box: Box, books: RecordRow[]) { return books.filter(b => isMemo(b) && value(b, 'from_box') === box).reverse(); }
+/** What a box may do with an internal letter: finish its own draft, or answer one it received. */
+export function memoRole(book: RecordRow, mine: Box | null, movements: Movement[]): 'draft' | 'received' | null {
+  if (mine === null) return null;
+  if (value(book, 'stage') === 'memo_draft') return value(book, 'from_box') === mine ? 'draft' : null;
+  return value(book, 'stage') === 'memo' && boxesOfBook(book, movements).includes(mine) ? 'received' : null;
+}
+/** Answers that were sent back for an internal letter. */
+export function answersTo(book: RecordRow, books: RecordRow[]) { return books.filter(b => value(b, 'reply_to') === book.id && value(b, 'stage') !== 'memo_draft'); }
+/** A letter can go to any mailbox except the one that writes it. */
+export function memoTargets(mine: Box, all: Box[]) { return all.filter(id => id !== mine); }
 
 /** True while a finished unit's answer waits at the director although other units still hold the book. */
 export function repliesAtDirector(book: RecordRow, movements: Movement[]) {
@@ -59,6 +79,9 @@ export function toggleTarget(picked: string[], id: string) { return picked.inclu
 export function toggleAll(picked: string[], all: string[]) { return all.length > 0 && all.every(id => picked.includes(id)) ? [] : [...all]; }
 
 export function boxOfMovement(m: Movement): Box | null {
+  if (m.station === 'memo') return m.unit_id;
+  if (m.station === 'memo_director') return DIRECTOR;
+  if (m.station === 'memo_registry') return REGISTRY;
   if (m.station === 'registry_in' || m.station === 'registry_out') return REGISTRY;
   if (m.station === 'director' || m.station === 'director_sign') return DIRECTOR;
   if (m.station === 'unit') return m.unit_id;
@@ -106,8 +129,9 @@ export function boxStats(box: Box, books: RecordRow[], movements: Movement[], no
   const received = rootBooks(books).filter(b => visited.has(b.id));
   const waiting = inboxOf(box, books, movements);
   const done = received.length - waiting.filter(b => visited.has(b.id)).length;
-  const outgoing = box === REGISTRY ? books.filter(b => isReply(b) && value(b, 'out_number') !== '').length
-    : box === DIRECTOR ? done : books.filter(b => isReply(b) && value(b, 'unit_id') === box).length;
+  const letters = sentBy(box, books).filter(b => value(b, 'stage') !== 'memo_draft').length;
+  const outgoing = letters + (box === REGISTRY ? books.filter(b => isReply(b) && value(b, 'out_number') !== '').length
+    : box === DIRECTOR ? done : books.filter(b => isReply(b) && value(b, 'unit_id') === box).length);
   const times = received.map(b => minutesInBox(box, b.id, movements, now));
   const slowest = waiting.map(book => ({ book, minutes: minutesInBox(box, book.id, movements, now) })).sort((a, b) => b.minutes - a.minutes)[0] ?? null;
   return {

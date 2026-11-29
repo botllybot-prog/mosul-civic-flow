@@ -432,6 +432,9 @@ export type Database = {
     }
     Functions: {
       _acting_unit: { Args: { _book: string }; Returns: string }
+      _memo_holds: { Args: { _book: string; _box: string }; Returns: boolean }
+      _memo_leave: { Args: { _book: string; _box: string }; Returns: undefined }
+      _memo_number: { Args: { _box: string; _skip: string }; Returns: string }
       _move_book: {
         Args: {
           _book: string
@@ -443,6 +446,7 @@ export type Database = {
         Returns: undefined
       }
       _refresh_holders: { Args: { _book: string }; Returns: number }
+      _sees_book_direct: { Args: { _id: string }; Returns: boolean }
       attachment_book: { Args: { _name: string }; Returns: string }
       book_root: { Args: { _id: string }; Returns: string }
       can_see_book: { Args: { _id: string }; Returns: boolean }
@@ -471,6 +475,26 @@ export type Database = {
         Returns: undefined
       }
       mark_movement_seen: { Args: { _movement: string }; Returns: undefined }
+      memo_close: { Args: { _id: string }; Returns: undefined }
+      memo_next_number: { Args: never; Returns: string }
+      memo_save: {
+        Args: {
+          _body: string
+          _date: string
+          _id: string
+          _kind: string
+          _linked: string
+          _number: string
+          _reply_to: string
+          _subject: string
+        }
+        Returns: string
+      }
+      memo_send: {
+        Args: { _id: string; _targets: string[] }
+        Returns: undefined
+      }
+      my_box: { Args: never; Returns: string }
       my_top_unit: { Args: never; Returns: string }
       my_turn: { Args: { _book: string }; Returns: boolean }
       my_unit: { Args: never; Returns: string }

@@ -7,25 +7,18 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
 import { type ERPData, type RecordRow, type Signature, dwellMinutes, duration, value } from './model';
-import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, repliesAtDirector, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
+import { DIRECTOR, REGISTRY, boxOfMovement, boxesOfBook, boxStats, repliesAtDirector, canActOn, handledBy, inboxOf, minutesInBox, myBox, repliesOf, replyOf, rootBooks, isMemo, sentBy, stageLabels, stageSteps, toggleAll, toggleTarget, unseenIn } from './mail-rules';
 import { UnitsPanel } from './accounts';
 import { UnitFleet } from './unit-fleet';
 import { StorePanel } from './store';
 import { isStore } from './store-rules';
 import { SignatureCanvas } from './signature';
+import { Paper, PickUnits, boxName, readable, today, when } from './paper';
+import { MemoCompose, MemoWorkspace, type MemoForm } from './memo';
+export { boxName };
 
-type Tab = 'inbox' | 'handled' | 'archive' | 'all';
+type Tab = 'inbox' | 'handled' | 'sent' | 'archive' | 'all';
 type SignTarget = { bookId: string; kind: 'signature' | 'margin'; title: string };
-
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-const when = (iso: string) => new Date(iso).toLocaleString('ar-IQ', { dateStyle: 'medium', timeStyle: 'short' });
-const readable = (message: string) => /[\u0600-\u06FF]/.test(message) ? message : 'تعذر تنفيذ الإجراء. تحقق من الصلاحية وحاول مرة أخرى.';
-
-export function boxName(box: string, records: RecordRow[]) {
-  if (box === REGISTRY) return 'الشؤون الإدارية • الوارد والصادر';
-  if (box === DIRECTOR) return 'مكتب المدير';
-  return records.find(r => r.id === box)?.name ?? '';
-}
 
 export function Mailbox({ data, box, openBook, compose = false }: { data: ERPData; box: string; openBook?: string; compose?: boolean }) {
   const queryClient = useQueryClient();
@@ -41,6 +34,8 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
   const [tab, setTab] = useState<Tab>('inbox');
   const [activeId, setActiveId] = useState<string | null>(openBook ?? null);
   const [composing, setComposing] = useState(compose);
+  const [memoForm, setMemoForm] = useState<MemoForm | null>(null);
+  const sent = sentBy(box, books);
   const [bell, setBell] = useState(false);
   const [now, setNow] = useState(Date.now());
   const inbox = inboxOf(box, books, data.movements);
@@ -76,6 +71,7 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
   const tabs: { id: Tab; label: string; items: RecordRow[] }[] = [
     { id: 'inbox', label: 'البريد الوارد', items: inbox },
     { id: 'handled', label: 'المحال والمنجز', items: showArchive ? handled.filter(b => value(b, 'stage') !== 'archived') : handled },
+    { id: 'sent', label: 'كتب ومذكرات صادرة', items: sent },
     ...(showArchive ? [{ id: 'archive' as const, label: 'أرشيف الوارد والصادر', items: archived }] : []),
     ...(admin && box === DIRECTOR ? [{ id: 'all' as const, label: 'كل الكتب', items: rootBooks(books) }] : []),
   ];
@@ -109,11 +105,11 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
         </div></div>}
         <div className="mail-bar">
           <div className="mail-tabs" role="tablist">{tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.label}<span>{t.items.length}</span></button>)}</div>
-          {canRegister && <Button onClick={() => setComposing(true)}><FilePlus2/>تسجيل كتاب وارد</Button>}
+          <div className="mail-buttons">{mine === box && <Button variant={canRegister ? 'outline' : 'default'} onClick={() => setMemoForm({})}><PenLine/>كتاب أو مذكرة جديدة</Button>}{canRegister && <Button onClick={() => setComposing(true)}><FilePlus2/>تسجيل كتاب وارد</Button>}</div>
         </div>
         <ul className="mail-list">{(current?.items ?? []).map(book => { const reply = replyOf(book, books); const waitingAt = data.movements.filter(m => m.book_id === book.id && !m.left_at); const movement = waitingAt.find(m => boxOfMovement(m) === box) ?? waitingAt[0]; return <li key={book.id} className={freshIds.has(book.id) && tab === 'inbox' ? 'is-new' : ''}><button onClick={() => void open(book)} aria-label={`فتح الكتاب ${book.name}`}>
           <span className="mail-number"><FileText/><span dir="ltr">{value(book, 'in_number') || value(book, 'number')}</span></span>
-          <span className="mail-subject"><strong>{book.name}</strong><small>{value(book, 'source')}{reply && value(reply, 'out_number') ? ` • صادر ${value(reply, 'out_number')}` : ''}</small></span>
+          <span className="mail-subject"><strong>{book.name}</strong><small>{tab === 'sent' ? `إلى: ${value(book, 'to') || 'لم تُحدَّد الجهات بعد'}` : isMemo(book) ? `${value(book, 'type')} من ${value(book, 'source')}` : value(book, 'source')}{reply && value(reply, 'out_number') ? ` • صادر ${value(reply, 'out_number')}` : ''}</small></span>
           <span className="mail-stage">{freshIds.has(book.id) && tab === 'inbox' && <em>جديد</em>}{value(book, 'priority') === 'عاجل' && <em className="urgent">عاجل</em>}<span>{box === DIRECTOR && repliesAtDirector(book, data.movements) ? 'أجوبة واصلة • بانتظار بقية الجهات' : stageLabels[value(book, 'stage')] ?? value(book, 'status')}</span></span>
           <span className="mail-time">{tab === 'inbox' && movement ? `منذ ${duration(dwellMinutes(movement.entered_at, null, now))}` : tab === 'handled' ? `استغرقت ${duration(minutesInBox(box, book.id, data.movements, now))}` : movement ? `لدى ${waitingAt.length > 1 ? value(book, 'department') : movement.department}` : value(book, 'date')}</span><ChevronLeft/>
         </button></li>; })}</ul>
@@ -123,7 +119,8 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
         {unitRecord && <UnitFleet data={data} unit={unitRecord}/>}
       </>}
     </main>
-    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh}/>}</DialogContent></Dialog>
+    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={() => { setActiveId(null); setMemoForm({ linked: active }); }}/>)}</DialogContent></Dialog>
+    <Dialog open={memoForm !== null} onOpenChange={o => { if (!o) setMemoForm(null); }}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto">{memoForm && <MemoCompose data={data} form={memoForm} onDone={async id => { setMemoForm(null); await refresh(); setTab('sent'); setActiveId(id); }}/>}</DialogContent></Dialog>
     <Dialog open={composing} onOpenChange={setComposing}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto"><DialogTitle className="text-right">تسجيل كتاب وارد</DialogTitle><DialogDescription className="text-right">يأخذ الكتاب رقماً تسلسلياً وتاريخ اليوم، ويمكن تغييرهما يدوياً.</DialogDescription>{composing && <Compose onDone={async id => { setComposing(false); await refresh(); setActiveId(id); }}/>}</DialogContent></Dialog>
   </div>;
 }
@@ -151,44 +148,7 @@ function Compose({ onDone }: { onDone: (id: string) => Promise<void> }) {
   </form>;
 }
 
-type UnitGroup = { label: string; items: RecordRow[] };
-/** Tick boxes for the units that should receive the book, with one box that ticks them all. */
-function PickUnits({ legend, groups, picked, onChange }: { legend: string; groups: UnitGroup[]; picked: string[]; onChange: (next: string[]) => void }) {
-  const all = groups.flatMap(g => g.items.map(u => u.id));
-  return <fieldset className="mail-pick">
-    <legend>{legend}{picked.length > 0 && <span className="count-label">{picked.length} محددة</span>}</legend>
-    <label className="mail-pick-all"><input type="checkbox" checked={all.length > 0 && all.every(id => picked.includes(id))} onChange={() => onChange(toggleAll(picked, all))}/>تحديد الكل</label>
-    {groups.filter(g => g.items.length > 0).map(g => <div key={g.label} role="group" aria-label={g.label}><small>{g.label}</small>
-      {g.items.map(u => <label key={u.id}><input type="checkbox" checked={picked.includes(u.id)} onChange={() => onChange(toggleTarget(picked, u.id))}/>{u.name}</label>)}
-    </div>)}
-  </fieldset>;
-}
-
-function Paper({ book, signatures, reply = false }: { book: RecordRow; signatures: Signature[]; reply?: boolean }) {
-  const margins = signatures.filter(s => s.kind === 'margin');
-  const stamps = signatures.filter(s => s.kind === 'stamp');
-  const signs = signatures.filter(s => s.kind === 'signature');
-  return <article className="paper" aria-label={reply ? 'الكتاب الجديد' : 'الكتاب الوارد'}>
-    <header className="paper-head">
-      <div><strong>جمهورية العراق</strong><span>مديرية بلدية الموصل</span>{reply && <span>{value(book, 'source')}</span>}</div>
-      <Building2/>
-      <dl>{reply ? <>
-        <div><dt>العدد</dt><dd dir="ltr">{value(book, 'reply_number')}</dd></div><div><dt>التاريخ</dt><dd dir="ltr">{value(book, 'reply_date')}</dd></div>
-        {value(book, 'out_number') && <><div><dt>رقم الصادر</dt><dd dir="ltr">{value(book, 'out_number')}</dd></div><div><dt>تاريخ الصادر</dt><dd dir="ltr">{value(book, 'out_date')}</dd></div></>}
-      </> : <><div><dt>رقم الوارد</dt><dd dir="ltr">{value(book, 'in_number') || value(book, 'number')}</dd></div><div><dt>تاريخ الورود</dt><dd dir="ltr">{value(book, 'in_date') || value(book, 'date')}</dd></div></>}</dl>
-    </header>
-    {!reply && <p className="paper-from">من: {value(book, 'source')}{value(book, 'source_number') && <> • العدد <span dir="ltr">{value(book, 'source_number')}</span></>}{value(book, 'source_date') && <> في <span dir="ltr">{value(book, 'source_date')}</span></>}</p>}
-    <h3>م/ {book.name}</h3>
-    {reply && value(book, 'body') && <p className="paper-body">{value(book, 'body')}</p>}
-    {margins.length > 0 && <div className="paper-margins">{margins.map(m => <figure key={m.id}><img src={m.image} alt={`هامش بخط يد ${m.signer_name}`}/><figcaption>هامش {m.signer_name} • {when(m.created_at)}</figcaption></figure>)}</div>}
-    {(stamps.length > 0 || signs.length > 0) && <footer className="paper-foot">
-      {stamps.map(s => <div key={s.id} className="stamp" role="img" aria-label={`ختم ${s.signer_name}`}><span>بلدية الموصل</span><strong>{s.signer_name}</strong><span dir="ltr">{reply ? value(book, 'out_number') || value(book, 'reply_number') : value(book, 'in_number')}</span><span dir="ltr">{s.created_at.slice(0, 10)}</span></div>)}
-      {signs.map(s => <div key={s.id} className="saved-signature"><img src={s.image} alt={`توقيع ${s.signer_name}`}/><strong>{s.signer_name}</strong><small>{when(s.created_at)}</small></div>)}
-    </footer>}
-  </article>;
-}
-
-function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow; data: ERPData; admin: boolean; mine: string | null; now: number; refresh: () => Promise<void> }) {
+function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: RecordRow; data: ERPData; admin: boolean; mine: string | null; now: number; refresh: () => Promise<void>; onMemo: () => void }) {
   const books = data.records.filter(r => r.kind === 'book');
   const units = data.records.filter(r => r.kind === 'sector' || r.kind === 'department');
   const stage = value(book, 'stage');
@@ -328,6 +288,7 @@ function Workspace({ book, data, admin, mine, now, refresh }: { book: RecordRow;
             {reply && <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: reply.id, kind: 'signature', title: `توقيع مسؤول ${unit?.name ?? 'القسم'}` })}>{signedByMe(reply.id) ? <Check/> : <PenLine/>}{signedByMe(reply.id) ? 'تم توقيع الكتاب الجديد' : 'توقيع الكتاب الجديد'}</Button>}
             <Button disabled={busy !== '' || !signedByMe(reply?.id)} onClick={() => void run('return', () => supabase.rpc('unit_return', { _book: book.id }), 'أُرسل الكتاب إلى المدير للتوقيع')}>{spin('return', <Send/>)}إرسال إلى المدير للتوقيع</Button>
             {!signedByMe(reply?.id) && <small>يُفعَّل الإرسال بعد إنشاء الكتاب الجديد وتوقيعه.</small>}
+            {mine !== null && <Button variant="ghost" disabled={busy !== ''} onClick={onMemo}><Paperclip/>كتاب أو مذكرة إلى جهات أخرى يُرفق بها هذا الكتاب</Button>}
           </>}
           {earlyAtDirector && <>
             <p>وصل {returned.length === 1 ? 'جواب جهة واحدة' : `جواب ${returned.length} جهات`}. يمكنك الاطلاع والتوقيع الآن؛ يبقى مسار الكتاب مفتوحاً حتى تُكمل بقية الجهات.</p>
