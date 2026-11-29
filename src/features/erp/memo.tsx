@@ -9,22 +9,23 @@ import { type ERPData, type RecordRow, dwellMinutes, duration, value } from './m
 import { DIRECTOR, REGISTRY, answersTo, memoRole, memoTargets, stageLabels } from './mail-rules';
 import { Paper, PickUnits, readable, today, when } from './paper';
 import { SignatureCanvas } from './signature';
+import { MarginEditor } from './margin-editor';
 
 /** What the letter form starts from: an existing draft, a letter being answered, or a book to attach. */
-export type MemoForm = { draft?: RecordRow; replyTo?: RecordRow; linked?: RecordRow };
+export type MemoForm = { draft?: RecordRow; replyTo?: RecordRow; linked?: RecordRow; reminderTo?: RecordRow; directorMemo?: boolean };
 
 const isLetter = (book: RecordRow) => value(book, 'parent_id') !== '' || value(book, 'from_box') !== '';
 const numberOf = (book: RecordRow) => value(book, 'in_number') || value(book, 'number');
 const box = (id: string, name: string): RecordRow => ({ id, kind: 'box', name, payload: {}, sector_id: null, created_at: '' });
 
-export function MemoCompose({ data, form, onDone }: { data: ERPData; form: MemoForm; onDone: (id: string) => Promise<void> }) {
+export function MemoCompose({ data, form, onDone }: { data: ERPData; form: MemoForm; onDone: (id: string, recipient?: string) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const draft = form.draft;
   const replyTo = form.replyTo ?? (draft ? data.records.find(r => r.id === value(draft, 'reply_to')) : undefined);
   const serial = useQuery({ queryKey: ['memo-serial'], enabled: !draft, staleTime: 0, gcTime: 0, queryFn: async () => (await supabase.rpc('memo_next_number')).data ?? '' });
   const linkable = data.records.filter(r => r.kind === 'book' && r.id !== draft?.id && r.id !== replyTo?.id && value(r, 'stage') !== 'memo_draft').reverse();
   return <>
-    <DialogTitle className="text-right">{replyTo ? `الإجابة على: ${replyTo.name}` : draft ? 'تعديل الكتاب' : 'كتاب أو مذكرة جديدة'}</DialogTitle>
+    <DialogTitle className="text-right">{form.directorMemo ? 'مذكرة داخلية من المدير' : form.reminderTo ? `تذكير إلى ${form.reminderTo.name}` : replyTo ? `الإجابة على: ${replyTo.name}` : draft ? 'تعديل الكتاب' : 'كتاب أو مذكرة جديدة'}</DialogTitle>
     <DialogDescription className="text-right">يصدر باسم صفحتكم وبعددها وتاريخها. بعد الحفظ وقّعه ثم حدّد الجهات التي تستلمه.</DialogDescription>
     <form className="mail-form" onSubmit={async e => {
       e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); const text = (k: string) => String(f.get(k) ?? '');
@@ -35,11 +36,12 @@ export function MemoCompose({ data, form, onDone }: { data: ERPData; form: MemoF
         _reply_to: (replyTo?.id ?? null) as string, _linked: (linked || null) as string });
       setBusy(false);
       if (error || !id) { toast.error(readable(error?.message ?? '')); return; }
-      toast.success('حُفظ الكتاب؛ وقّعه ثم أرسله'); await onDone(id);
+      toast.success('حُفظ الكتاب؛ وقّعه ثم أرسله'); await onDone(id, text('recipient') || undefined);
     }}>
-      <label className="field">النوع<select name="kind" defaultValue={draft ? value(draft, 'type') : 'كتاب'}><option>كتاب</option><option>مذكرة</option></select></label>
-      <label className="field">الموضوع<input name="subject" required maxLength={200} defaultValue={draft?.name ?? (replyTo ? `جواب: ${replyTo.name}` : '')}/></label>
-      <label className="field">نص الكتاب<textarea name="body" rows={5} maxLength={4000} defaultValue={draft ? value(draft, 'body') : ''}/></label>
+      {form.reminderTo && <p className="text-primary">إلى: {form.reminderTo.name}</p>}
+      {form.directorMemo ? <><input type="hidden" name="kind" value="مذكرة"/><label className="field">إلى القسم أو القطاع<select aria-label="إلى القسم أو القطاع" name="recipient" required defaultValue=""><option value="">اختر الجهة</option><option value={REGISTRY}>الشؤون الإدارية</option>{data.records.filter(unit => unit.kind === 'department' || unit.kind === 'sector').map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label></> : <label className="field">النوع<select name="kind" defaultValue={draft ? value(draft, 'type') : form.reminderTo ? 'مذكرة' : 'كتاب'}><option>كتاب</option><option>مذكرة</option></select></label>}
+      <label className="field">{form.directorMemo ? 'عنوان المذكرة' : 'الموضوع'}<input name="subject" required maxLength={200} defaultValue={draft?.name ?? (form.reminderTo ? `تذكير بشأن الإجابة — ${form.reminderTo.name}` : replyTo ? `جواب: ${replyTo.name}` : '')}/></label>
+      <label className="field">{form.directorMemo ? 'محتوى المذكرة' : form.reminderTo ? 'نص التذكير' : 'نص الكتاب'}<textarea name="body" rows={5} maxLength={4000} required={Boolean(form.reminderTo || form.directorMemo)} defaultValue={draft ? value(draft, 'body') : ''}/></label>
       <label className="field">العدد<input key={serial.data ?? ''} name="number" dir="ltr" maxLength={30} defaultValue={draft ? value(draft, 'reply_number') : serial.data ?? ''} placeholder="تلقائي"/></label>
       <label className="field">التاريخ<input name="date" type="date" required defaultValue={draft ? value(draft, 'reply_date') : today()}/></label>
       <label className="field">إرفاق كتاب آخر معه<select name="linked" defaultValue={form.linked?.id ?? (draft ? value(draft, 'linked_id') : '')}><option value="">بدون كتاب مرفق</option>{linkable.map(b => <option key={b.id} value={b.id}>{numberOf(b)} • {b.name}</option>)}</select></label>
@@ -48,14 +50,14 @@ export function MemoCompose({ data, form, onDone }: { data: ERPData; form: MemoF
   </>;
 }
 
-export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompose }: { book: RecordRow; data: ERPData; mine: string | null; now: number; refresh: () => Promise<void>; onOpen: (id: string) => void; onCompose: (form: MemoForm) => void }) {
+export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompose, reminderTo, initialTarget }: { book: RecordRow; data: ERPData; mine: string | null; now: number; refresh: () => Promise<void>; onOpen: (id: string) => void; onCompose: (form: MemoForm) => void; reminderTo?: RecordRow; initialTarget?: string }) {
   const books = data.records.filter(r => r.kind === 'book');
   const units = data.records.filter(r => r.kind === 'sector' || r.kind === 'department');
   const stage = value(book, 'stage');
   const role = memoRole(book, mine, data.movements);
   const [busy, setBusy] = useState('');
   const [sign, setSign] = useState<'signature' | 'margin' | null>(null);
-  const [targets, setTargets] = useState<string[]>([]);
+  const [targets, setTargets] = useState<string[]>(reminderTo ? [reminderTo.id] : initialTarget ? [initialTarget] : []);
   const me = units.find(u => u.id === mine);
   const [signer, setSigner] = useState(me ? value(me, 'manager') : '');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -100,10 +102,10 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
   const spin = (label: string, icon: React.ReactNode) => busy === label ? <Loader2 className="animate-spin"/> : icon;
 
   if (sign) return <>
-    <DialogTitle className="text-right">{sign === 'margin' ? 'هامش بخط اليد' : 'توقيع الكتاب'}</DialogTitle>
-    <DialogDescription className="text-right">{sign === 'margin' ? 'اكتب الهامش بخط يدك؛ يظهر على الكتاب نفسه.' : 'وقّع مباشرة على الشاشة.'}</DialogDescription>
+    <DialogTitle className="text-right">{sign === 'margin' ? 'هامش على الكتاب' : 'توقيع الكتاب'}</DialogTitle>
+    <DialogDescription className="text-right">{sign === 'margin' ? 'هامش الجهة المستلمة' : 'وقّع مباشرة على الشاشة.'}</DialogDescription>
     <label className="field">اسم الموقّع وصفته<input value={signer} onChange={e => setSigner(e.target.value)} placeholder="مثال: مسؤول القسم" maxLength={80}/></label>
-    <SignatureCanvas key={sign} tall={sign === 'margin'} ink={sign === 'margin' ? '--blue' : '--foreground'} label={sign === 'margin' ? 'مساحة كتابة الهامش' : 'مساحة التوقيع المباشر'} saveLabel={sign === 'margin' ? 'إضافة الهامش' : 'اعتماد التوقيع'} onSave={saveInk}/>
+    {sign === 'margin' && mine === DIRECTOR ? <MarginEditor onSave={saveInk}/> : <SignatureCanvas key={sign} tall={sign === 'margin'} ink={sign === 'margin' ? '--blue' : '--foreground'} label={sign === 'margin' ? 'مساحة كتابة الهامش' : 'مساحة التوقيع المباشر'} saveLabel={sign === 'margin' ? 'إضافة الهامش' : 'اعتماد التوقيع'} onSave={saveInk}/>}
     <Button variant="ghost" onClick={() => setSign(null)}>رجوع إلى الكتاب</Button>
   </>;
 
@@ -127,13 +129,13 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign('signature')}>{signed ? <Check/> : <PenLine/>}{signed ? 'تم التوقيع' : 'توقيع الكتاب'}</Button>
             </div>
             <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('send', () => supabase.rpc('memo_send', { _id: book.id, _targets: targets }), targets.length > 1 ? `أُرسل الكتاب إلى ${targets.length} جهات` : 'أُرسل الكتاب إلى الجهة المحددة'); }}>
-              <PickUnits legend="موجَّه إلى" picked={targets} onChange={setTargets} groups={[
+              {reminderTo ? <p className="text-primary">تذكير موجَّه إلى: {reminderTo.name}</p> : initialTarget ? <label className="field">إلى القسم أو القطاع<select value={targets[0] ?? ''} onChange={event => setTargets(event.target.value ? [event.target.value] : [])}><option value="">اختر الجهة</option><option value={REGISTRY}>الشؤون الإدارية</option>{units.map(unit => <option key={unit.id} value={unit.id}>{unit.name}</option>)}</select></label> : <PickUnits legend="موجَّه إلى" picked={targets} onChange={setTargets} groups={[
                 { label: 'الإدارة', items: pick([box(DIRECTOR, 'المدير'), box(REGISTRY, 'الشؤون الإدارية')]) },
                 { label: 'أقسام المديرية', items: pick(units.filter(u => u.kind === 'department' && !u.sector_id)) },
                 { label: 'القطاعات', items: pick(units.filter(u => u.kind === 'sector')) },
                 { label: 'أقسام وشعب القطاعات', items: pick(units.filter(u => u.kind === 'department' && u.sector_id)) },
-              ]}/>
-              <Button disabled={busy !== '' || !signed || targets.length === 0}>{spin('send', <Send/>)}{targets.length > 1 ? `إرسال إلى ${targets.length} جهات` : 'إرسال الكتاب'}</Button>
+              ]}/>}
+              <Button disabled={busy !== '' || !signed || targets.length === 0}>{spin('send', <Send/>)}{reminderTo ? 'إرسال التذكير' : targets.length > 1 ? `إرسال إلى ${targets.length} جهات` : 'إرسال الكتاب'}</Button>
               {!signed ? <small>وقّع الكتاب أولاً لتفعيل الإرسال.</small> : targets.length === 0 && <small>حدّد جهة واحدة على الأقل.</small>}
             </form>
           </>}
@@ -141,7 +143,7 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
             <p>وصلكم هذا الكتاب من {value(book, 'source')}. يمكنكم الإجابة عليه، أو إرفاقه بكتاب جديد إلى جهات أخرى، أو حفظه بعد الاطلاع.</p>
             <Button disabled={busy !== ''} onClick={() => onCompose({ replyTo: book })}><Reply/>الإجابة على الكتاب</Button>
             <Button variant="outline" disabled={busy !== ''} onClick={() => onCompose({ linked: book })}><Paperclip/>كتاب جديد يُرفق به هذا الكتاب</Button>
-            <Button variant="outline" disabled={busy !== ''} onClick={() => setSign('margin')}><PenLine/>هامش بخط اليد</Button>
+            <Button variant="outline" disabled={busy !== ''} onClick={() => setSign('margin')}><PenLine/>{mine === DIRECTOR ? 'كتابة هامش' : 'هامش بخط اليد'}</Button>
             <Button variant="outline" disabled={busy !== ''} onClick={() => void run('close', () => supabase.rpc('memo_close', { _id: book.id }), 'حُفظ الكتاب بعد الاطلاع')}>{spin('close', <Check/>)}تم الاطلاع والحفظ</Button>
           </>}
         </section>

@@ -3,10 +3,10 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
-import { Building2, ChevronLeft, GitBranch, Inbox, KeyRound, Loader2, Plus, Trash2, UserPlus } from 'lucide-react';
+import { Building2, ChevronLeft, GitBranch, Inbox, KeyRound, Loader2, Plus, Trash2, Truck, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { type ERPData, type RecordRow, type UnitAccount, duration } from './model';
+import { type ERPData, type RecordRow, type UnitAccount, duration, value } from './model';
 import { DIRECTOR, REGISTRY, boxStats, inboxOf } from './mail-rules';
 import { createUnit, createUnitAccount, deleteUnit, deleteUnitAccount, resetUnitPassword } from './accounts.functions';
 
@@ -108,10 +108,11 @@ export function UnitsPanel({ data, root, now = Date.now() }: { data: ERPData; ro
 }
 
 /** Sidebar list: every directorate department and sector opens on its own page; the director adds and removes departments here. */
-export function SidebarUnits({ data, canManage, onDemo }: { data: ERPData; canManage: boolean; onDemo?: () => void }) {
+export function SidebarUnits({ data, canManage, onDemo, section, onSection }: { data: ERPData; canManage: boolean; onDemo?: () => void; section?: string; onSection?: (section: string) => void }) {
   const { ask, dialogs } = useUnitDialogs();
   const books = data.records.filter(r => r.kind === 'book');
-  const departments = data.records.filter(r => r.kind === 'department' && !r.sector_id);
+  const departments = data.records.filter(r => r.kind === 'department' && !r.sector_id && value(r, 'parent') !== REGISTRY);
+  const administrative = data.records.filter(r => r.kind === 'department' && value(r, 'parent') === REGISTRY);
   const sectors = data.records.filter(r => r.kind === 'sector');
   const item = (unit: RecordRow, icon: ReactNode, removable: boolean) => { const waiting = inboxOf(unit.id, books, data.movements).length; return <li key={unit.id}>
     {onDemo ? <button className="side-unit-link" onClick={onDemo}>{icon}<span>{unit.name}</span></button> : <Link className="side-unit-link" to="/unit/$unitId" params={{ unitId: unit.id }}>{icon}<span>{unit.name}</span>{waiting > 0 && <b>{waiting}</b>}</Link>}
@@ -119,6 +120,14 @@ export function SidebarUnits({ data, canManage, onDemo }: { data: ERPData; canMa
   </li>; };
   return <div className="side-units">
     <p className="nav-caption">أقسام المديرية{(canManage || onDemo) && <button aria-label="إضافة قسم" title="إضافة قسم" onClick={() => onDemo ? onDemo() : ask({ mode: 'unit', parentId: null, parentName: 'قسم داخل المديرية بحساب دخول خاص' })}><Plus/></button>}</p>
+    {onSection && <div>
+      <Button variant="ghost" className={`nav-item ${section === 'books' ? 'active' : ''}`} onClick={() => onSection('books')}><Inbox/><span>الشؤون الإدارية</span><ChevronLeft/></Button>
+      <div className="admin-subnav"><Button variant="ghost" asChild={!onDemo} onClick={onDemo}>{onDemo ? <span>الوارد والصادر</span> : <Link to="/unit/$unitId" params={{ unitId: REGISTRY }}>الوارد والصادر</Link>}</Button>
+        {administrative.map(unit => onDemo ? <Button variant="ghost" key={unit.id} onClick={onDemo}>{unit.name}</Button> : <Button variant="ghost" key={unit.id} asChild><Link to="/unit/$unitId" params={{ unitId: unit.id }}>{unit.name}</Link></Button>)}
+        {onDemo && administrative.length === 0 && <Button variant="ghost" onClick={onDemo}>شؤون المواطنين</Button>}
+      </div>
+      <Button variant="ghost" className={`nav-item ${section === 'fleet' ? 'active' : ''}`} onClick={() => onSection('fleet')}><Truck/><span>قسم الآليات</span></Button>
+    </div>}
     <ul>{departments.map(d => item(d, <GitBranch/>, canManage || Boolean(onDemo)))}</ul>
     {departments.length === 0 && <small>لا توجد أقسام بعد</small>}
     <p className="nav-caption">القطاعات</p>

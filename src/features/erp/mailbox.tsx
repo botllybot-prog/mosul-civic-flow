@@ -13,6 +13,7 @@ import { UnitFleet } from './unit-fleet';
 import { StorePanel } from './store';
 import { isStore } from './store-rules';
 import { SignatureCanvas } from './signature';
+import { MarginEditor } from './margin-editor';
 import { Paper, PickUnits, boxName, readable, today, when } from './paper';
 import { MemoCompose, MemoWorkspace, type MemoForm } from './memo';
 export { boxName };
@@ -35,6 +36,7 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
   const [activeId, setActiveId] = useState<string | null>(openBook ?? null);
   const [composing, setComposing] = useState(compose);
   const [memoForm, setMemoForm] = useState<MemoForm | null>(null);
+  const [reminder, setReminder] = useState<{ bookId: string; unit: RecordRow } | null>(null);
   const sent = sentBy(box, books);
   const [bell, setBell] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -104,8 +106,9 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
           {lagging.map(({ section, stats: s }) => <p key={section.id}>{section.name}: {s.waiting} كتاب معلق، أقدمها منذ {s.slowest ? duration(s.slowest.minutes) : ''} • <Link to="/unit/$unitId" params={{ unitId: section.id }}>دخول الشعبة</Link></p>)}
         </div></div>}
         <div className="mail-bar">
+          {box === REGISTRY && <div className="mail-buttons">{units.filter(unit => value(unit, 'parent') === REGISTRY).map(unit => <Button key={unit.id} variant="outline" asChild><Link to="/unit/$unitId" params={{ unitId: unit.id }}><Building2/>{unit.name}</Link></Button>)}</div>}
           <div className="mail-tabs" role="tablist">{tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>{t.label}<span>{t.items.length}</span></button>)}</div>
-          <div className="mail-buttons">{mine === box && <Button variant={canRegister ? 'outline' : 'default'} onClick={() => setMemoForm({})}><PenLine/>كتاب أو مذكرة جديدة</Button>}{canRegister && <Button onClick={() => setComposing(true)}><FilePlus2/>تسجيل كتاب وارد</Button>}</div>
+          <div className="mail-buttons">{admin && unitRecord && mine === DIRECTOR && <Button onClick={() => setMemoForm({ reminderTo: unitRecord })}><Bell/>إرسال تذكير</Button>}{mine === box && <Button variant={canRegister ? 'outline' : 'default'} onClick={() => setMemoForm({})}><PenLine/>كتاب أو مذكرة جديدة</Button>}{canRegister && <Button onClick={() => setComposing(true)}><FilePlus2/>تسجيل كتاب وارد</Button>}</div>
         </div>
         <ul className="mail-list">{(current?.items ?? []).map(book => { const reply = replyOf(book, books); const waitingAt = data.movements.filter(m => m.book_id === book.id && !m.left_at); const movement = waitingAt.find(m => boxOfMovement(m) === box) ?? waitingAt[0]; return <li key={book.id} className={freshIds.has(book.id) && tab === 'inbox' ? 'is-new' : ''}><button onClick={() => void open(book)} aria-label={`فتح الكتاب ${book.name}`}>
           <span className="mail-number"><FileText/><span dir="ltr">{value(book, 'in_number') || value(book, 'number')}</span></span>
@@ -119,8 +122,8 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
         {unitRecord && <UnitFleet data={data} unit={unitRecord}/>}
       </>}
     </main>
-    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={() => { setActiveId(null); setMemoForm({ linked: active }); }}/>)}</DialogContent></Dialog>
-    <Dialog open={memoForm !== null} onOpenChange={o => { if (!o) setMemoForm(null); }}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto">{memoForm && <MemoCompose data={data} form={memoForm} onDone={async id => { setMemoForm(null); await refresh(); setTab('sent'); setActiveId(id); }}/>}</DialogContent></Dialog>
+    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} {...(reminder?.bookId === active.id ? { reminderTo: reminder.unit } : {})} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={() => { setActiveId(null); setMemoForm({ linked: active }); }}/>)}</DialogContent></Dialog>
+    <Dialog open={memoForm !== null} onOpenChange={o => { if (!o) setMemoForm(null); }}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto">{memoForm && <MemoCompose data={data} form={memoForm} onDone={async id => { setReminder(memoForm.reminderTo ? { bookId: id, unit: memoForm.reminderTo } : null); setMemoForm(null); await refresh(); setTab('sent'); setActiveId(id); }}/>}</DialogContent></Dialog>
     <Dialog open={composing} onOpenChange={setComposing}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto"><DialogTitle className="text-right">تسجيل كتاب وارد</DialogTitle><DialogDescription className="text-right">يأخذ الكتاب رقماً تسلسلياً وتاريخ اليوم، ويمكن تغييرهما يدوياً.</DialogDescription>{composing && <Compose onDone={async id => { setComposing(false); await refresh(); setActiveId(id); }}/>}</DialogContent></Dialog>
   </div>;
 }
@@ -216,16 +219,16 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
   const signRows = (list: RecordRow[], labelled: boolean) => list.map(r => { const from = value(r, 'source'); return <div className="mail-reply-row" key={r.id}>
     {labelled && <strong>{from}</strong>}
     <div className="mail-buttons">
-      <Button variant="outline" disabled={busy !== ''} aria-label={labelled ? `هامش على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>هامش</Button>
+      <Button variant="outline" disabled={busy !== ''} aria-label={labelled ? `هامش على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'margin', title: 'هامش المدير' })}><PenLine/>هامش</Button>
       <Button variant="outline" disabled={busy !== ''} aria-label={labelled ? `${signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'} على كتاب ${from}` : undefined} onClick={() => setSign({ bookId: r.id, kind: 'signature', title: labelled ? `توقيع المدير على كتاب ${from}` : 'توقيع المدير على الكتاب الجديد' })}>{signedByMe(r.id) ? <Check/> : <PenLine/>}{signedByMe(r.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
     </div>
   </div>; });
 
   if (sign) return <>
     <DialogTitle className="text-right">{sign.title}</DialogTitle>
-    <DialogDescription className="text-right">{sign.kind === 'margin' ? 'اكتب الهامش بخط يدك بالإصبع أو القلم أو الفأرة؛ يظهر على الكتاب نفسه.' : 'وقّع مباشرة على الشاشة.'}</DialogDescription>
+    <DialogDescription className="text-right">{sign.kind === 'margin' ? 'هامش المدير على الكتاب' : 'وقّع مباشرة على الشاشة.'}</DialogDescription>
     <label className="field">اسم الموقّع وصفته<input value={signer} onChange={e => setSigner(e.target.value)} placeholder="مثال: مدير البلدية" maxLength={80}/></label>
-    <SignatureCanvas key={sign.kind + sign.bookId} tall={sign.kind === 'margin'} ink={sign.kind === 'margin' ? '--blue' : '--foreground'} label={sign.kind === 'margin' ? 'مساحة كتابة الهامش' : 'مساحة التوقيع المباشر'} saveLabel={sign.kind === 'margin' ? 'إضافة الهامش' : 'اعتماد التوقيع'} onSave={saveInk}/>
+    {sign.kind === 'margin' ? <MarginEditor key={sign.bookId} onSave={saveInk}/> : <SignatureCanvas key={sign.bookId} onSave={saveInk}/>}
     <Button variant="ghost" onClick={() => setSign(null)}>رجوع إلى الكتاب</Button>
   </>;
 
@@ -258,7 +261,7 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
           {act && stage === 'director' && <>
             <p>اكتب هامشك على الكتاب، وقّع، ثم حدّد الأقسام والقطاعات المعنية؛ يمكن اختيار أكثر من جهة.</p>
             <div className="mail-buttons">
-              <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'margin', title: 'هامش المدير بخط اليد' })}><PenLine/>كتابة هامش بخط اليد</Button>
+              <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'margin', title: 'هامش المدير' })}><PenLine/>كتابة هامش</Button>
               <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: book.id, kind: 'signature', title: 'توقيع المدير' })}>{signedByMe(book.id) ? <Check/> : <PenLine/>}{signedByMe(book.id) ? 'تم التوقيع' : 'توقيع المدير'}</Button>
             </div>
             <form className="mail-form" onSubmit={e => { e.preventDefault(); void run('refer', () => supabase.rpc('director_refer_many', { _book: book.id, _units: targets, _early: early }), targets.length > 1 ? `أُحيل الكتاب إلى ${targets.length} جهات` : 'أُحيل الكتاب إلى الجهة المعنية'); }}>

@@ -42,7 +42,7 @@ export function Paper({ book, signatures, reply = false, label }: { book: Record
     {reply && value(book, 'from_box') && <p className="paper-from">{value(book, 'type') === 'مذكرة' ? 'مذكرة داخلية' : 'كتاب داخلي'}{value(book, 'to') && <> • إلى: {value(book, 'to')}</>}</p>}
     <h3>م/ {book.name}</h3>
     {reply && value(book, 'body') && <p className="paper-body">{value(book, 'body')}</p>}
-    {margins.length > 0 && <div className="paper-margins">{margins.map(m => <figure key={m.id}><img src={m.image} alt={`هامش بخط يد ${m.signer_name}`}/><figcaption>هامش {m.signer_name} • {when(m.created_at)}</figcaption></figure>)}</div>}
+    {margins.length > 0 && <div className="paper-margins">{margins.map(m => <figure key={m.id}><img src={m.image} alt={`هامش ${m.signer_name}`}/><figcaption>هامش {m.signer_name} • {when(m.created_at)}</figcaption></figure>)}</div>}
     {(stamps.length > 0 || signs.length > 0) && <footer className="paper-foot">
       {stamps.map(s => <div key={s.id} className="stamp" role="img" aria-label={`ختم ${s.signer_name}`}><span>بلدية الموصل</span><strong>{s.signer_name}</strong><span dir="ltr">{reply ? value(book, 'out_number') || value(book, 'reply_number') : value(book, 'in_number')}</span><span dir="ltr">{s.created_at.slice(0, 10)}</span></div>)}
       {signs.map(s => <div key={s.id} className="saved-signature"><img src={s.image} alt={`توقيع ${s.signer_name}`}/><strong>{s.signer_name}</strong><small>{when(s.created_at)}</small></div>)}

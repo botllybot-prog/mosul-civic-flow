@@ -30,6 +30,10 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
+- Director margin entry uses a shared handwriting/typing editor; render typed Arabic to a wrapped PNG and save through the existing immutable margin insert so audit permissions and paper rendering stay unchanged.
+- Director reminders reuse the signed memo save/send/reply flow with the visited unit preselected; this keeps recipient privacy, inbox notifications and replies under existing mailbox authorization.
+- The dashboard's internal-memo action reuses MemoCompose and MemoWorkspace with a single recipient dropdown; signed delivery stays in the existing memo SQL flow.
+- Administrative subunits use ERP department rows with payload.parent set to the registry mailbox sentinel; navigation nests them under administration without changing the registry workflow or introducing a foreign-key sentinel.
 - Keep municipal sections in the authenticated dynamic section route and the home screen as a read-only sample; real records must never be fetched anonymously.
 - Store municipal records in typed-kind ERP rows, movement timestamps separately, and signatures as immutable signer-owned rows; this keeps editable records separate from the audit history.
 - Enforce director and sector-manager permissions in database policies, never in client metadata; UI permissions only mirror these restrictions.
