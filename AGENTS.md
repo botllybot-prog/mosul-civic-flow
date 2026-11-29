@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
+- Dashboard department creation reuses the shared unit dialogs, and sector completion reuses boxStats; presentation changes must not introduce a separate creation or progress calculation flow.
 - Director margin entry uses a shared handwriting/typing editor; render typed Arabic to a wrapped PNG and save through the existing immutable margin insert so audit permissions and paper rendering stay unchanged.
 - Director reminders reuse the signed memo save/send/reply flow with the visited unit preselected; this keeps recipient privacy, inbox notifications and replies under existing mailbox authorization.
 - The dashboard's internal-memo action reuses MemoCompose and MemoWorkspace with a single recipient dropdown; signed delivery stays in the existing memo SQL flow.

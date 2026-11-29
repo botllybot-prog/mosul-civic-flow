@@ -63,6 +63,11 @@ function useUnitDialogs() {
   return { ask, dialogs };
 }
 
+export function AddDepartmentButton({ onDemo }: { onDemo?: () => void }) {
+  const { ask, dialogs } = useUnitDialogs();
+  return <><Button size="lg" className="add-department-action" onClick={() => onDemo ? onDemo() : ask({ mode: 'unit', parentId: null, parentName: 'قسم داخل المديرية بحساب دخول خاص' })}><Plus/>إضافة قسم</Button>{dialogs}</>;
+}
+
 /**
  * Work summary and sign-in accounts of the units. Without `root` it lists the whole directorate for the director;
  * with `root` it lists the sections of one sector or department for its head.
