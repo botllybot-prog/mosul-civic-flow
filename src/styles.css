@@ -140,3 +140,5 @@
 
 .completion-pair{display:flex;flex-direction:column;gap:16px;}.completion-block{min-width:0;}.completion-block+.completion-block{border-top:1px solid var(--border);padding-top:14px;}.completion-block h3{font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:8px;}
 .completion-pair .completion-body{min-height:0;flex-direction:row;justify-content:flex-start;gap:16px;}.completion-pair .donut{width:112px;height:112px;}.completion-pair .completion-legend{flex-direction:column;gap:10px;max-width:190px;width:auto;}.completion-pair .completion-legend>div{font-size:10px;flex-wrap:nowrap;}.completion-pair .completion-legend strong{width:auto;text-align:start;}
+
+.admin-subnav button,.admin-tab-buttons button{display:flex;align-items:center;justify-content:space-between;gap:8px}.admin-subnav b,.admin-tab-buttons b{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--green-tint);color:var(--primary);font-size:9px;font-weight:600}
