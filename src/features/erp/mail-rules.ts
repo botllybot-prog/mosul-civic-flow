@@ -8,8 +8,8 @@ export function cleanUnitDisplayData(data: ERPData): ERPData {
     ...data,
     records: data.records.map(record => {
       const payload = record.payload && typeof record.payload === 'object' && !Array.isArray(record.payload) ? { ...record.payload } : {};
-      const department = String(payload.department ?? '');
-      const sector = String(payload.sector ?? '');
+      const department = String(payload['department'] ?? '');
+      const sector = String(payload['sector'] ?? '');
       return {
         ...record,
         name: record.kind === 'department' || record.kind === 'sector' ? displayUnitName(record.name) : record.name,

@@ -1,11 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import type { RecordRow, Movement } from '@/features/erp/model';
-import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, completionShares, handledBy, inboxOf, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
+import type { ERPData, RecordRow, Movement } from '@/features/erp/model';
+import { DIRECTOR, REGISTRY, boxOfBook, boxesOfBook, boxStats, canActOn, cleanUnitDisplayData, completionShares, handledBy, inboxOf, minutesInBox, memoRole, memoTargets, myBox, replyOf, sentBy, toggleAll, toggleTarget, unseenIn } from '@/features/erp/mail-rules';
 
 const book = (id: string, payload: Record<string, string>): RecordRow => ({ id, kind: 'book', name: id, payload, sector_id: null, created_at: '2026-11-29T06:00:00Z' });
 const move = (id: string, book_id: string, station: string, unit_id: string | null, left_at: string | null, seen_at: string | null = null): Movement => ({ id, book_id, department: station, station, unit_id, entered_at: '2026-11-29T06:00:00Z', left_at, seen_at, actor_id: null });
 const zuhoor = '11111111-1111-4111-8111-111111111111';
 const nergal = '33333333-3333-4333-8333-333333333333';
+
+describe('توحيد اسم وحدة الشؤون الإدارية القديمة', () => {
+  it('يخفي الاسم المتقاعد مع الإبقاء على معرّف الوحدة والحركة للإحالة', () => {
+    const legacyName = ['شؤون', 'المواطنين'].join(' ');
+    const unit = { ...book('legacy-unit', {}), kind: 'department', name: legacyName };
+    const data: ERPData = {
+      records: [unit], movements: [{ ...move('m', 'b', 'registry', null, null), department: legacyName }],
+      signatures: [], locations: [], roles: [], userId: '', alerts: [], alertRules: [], unreadAlerts: 0,
+      alertTotal: 0, attachments: [], account: null, accounts: [],
+    };
+
+    const cleaned = cleanUnitDisplayData(data);
+    expect(cleaned.records[0]).toMatchObject({ id: 'legacy-unit', name: 'الشؤون الإدارية' });
+    expect(cleaned.movements[0]?.department).toBe('الشؤون الإدارية');
+  });
+});
 
 describe('دورة الكتاب الوارد', () => {
   it('الكتاب المسجل في الوارد يكون عند الإدارية، ثم عند المدير بعد الإحالة', () => {
