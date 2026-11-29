@@ -36,6 +36,34 @@
       "when": 1795931240437,
       "tag": "0004_protect_book_alert_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795949880947,
+      "tag": "0005_book_mail_cycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795950494556,
+      "tag": "0006_unit_sections_and_delegation",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795950735317,
+      "tag": "0007_unit_vehicle_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795950853384,
+      "tag": "0008_store_materials",
+      "breakpoints": true
     }
   ]
 }

@@ -35,3 +35,8 @@ use the editor.
 - Enforce director and sector-manager permissions in database policies, never in client metadata; UI permissions only mirror these restrictions.
 - Use browser geolocation only after explicit opt-in while the page remains open, and save the latest location per signed-in user; a website does not provide background mobile tracking.
 - Keep book alert rules director-owned and alert snapshots immutable except read state; a single SQL-only scheduled task plus rule-save and movement-close triggers creates idempotent alerts even while the UI is closed.
+- Advance a book between registry, director and units only through the stage SQL functions, which check the caller's mailbox; `mail-rules.ts` mirrors them for the UI, so the cycle cannot be skipped from the browser.
+- A unit account sees only books that passed through its mailbox (`can_see_book`); the registry and the director see all, which keeps mail private between departments.
+- Create, reset and delete unit accounts only in `accounts.server.ts` after the database confirms the caller is the director or the head of the parent unit; heads manage only their own sections.
+- Change store quantities only through the entry/withdrawal SQL function, which writes the movement and the balance together; this keeps the stocktake equal to the movement log.
+- Draw vehicle pictures from the type table in `vehicles.tsx` for both the list and the map marker, so a new type is added in one place.

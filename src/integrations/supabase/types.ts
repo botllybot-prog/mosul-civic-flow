@@ -91,6 +91,44 @@ export type Database = {
           },
         ]
       }
+      book_attachments: {
+        Row: {
+          book_id: string
+          created_at: string
+          file_name: string
+          id: string
+          path: string
+          size_bytes: number
+          user_id: string
+        }
+        Insert: {
+          book_id: string
+          created_at?: string
+          file_name: string
+          id?: string
+          path: string
+          size_bytes?: number
+          user_id: string
+        }
+        Update: {
+          book_id?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          path?: string
+          size_bytes?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "book_attachments_book_id_fkey"
+            columns: ["book_id"]
+            isOneToOne: false
+            referencedRelation: "erp_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       book_movements: {
         Row: {
           actor_id: string | null
@@ -99,6 +137,9 @@ export type Database = {
           entered_at: string
           id: string
           left_at: string | null
+          seen_at: string | null
+          station: string | null
+          unit_id: string | null
         }
         Insert: {
           actor_id?: string | null
@@ -107,6 +148,9 @@ export type Database = {
           entered_at?: string
           id?: string
           left_at?: string | null
+          seen_at?: string | null
+          station?: string | null
+          unit_id?: string | null
         }
         Update: {
           actor_id?: string | null
@@ -115,6 +159,9 @@ export type Database = {
           entered_at?: string
           id?: string
           left_at?: string | null
+          seen_at?: string | null
+          station?: string | null
+          unit_id?: string | null
         }
         Relationships: [
           {
@@ -132,6 +179,7 @@ export type Database = {
           created_at: string
           id: string
           image: string
+          kind: string
           signer_name: string
           user_id: string
         }
@@ -140,6 +188,7 @@ export type Database = {
           created_at?: string
           id?: string
           image: string
+          kind?: string
           signer_name: string
           user_id: string
         }
@@ -148,6 +197,7 @@ export type Database = {
           created_at?: string
           id?: string
           image?: string
+          kind?: string
           signer_name?: string
           user_id?: string
         }
@@ -223,6 +273,138 @@ export type Database = {
           },
         ]
       }
+      store_fields: {
+        Row: {
+          created_at: string
+          id: string
+          label: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          label: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string
+        }
+        Relationships: []
+      }
+      store_items: {
+        Row: {
+          created_at: string
+          extra: Json
+          id: string
+          location: string
+          name: string
+          quantity: number
+          serial: string
+          unit_id: string
+        }
+        Insert: {
+          created_at?: string
+          extra?: Json
+          id?: string
+          location?: string
+          name: string
+          quantity?: number
+          serial: string
+          unit_id: string
+        }
+        Update: {
+          created_at?: string
+          extra?: Json
+          id?: string
+          location?: string
+          name?: string
+          quantity?: number
+          serial?: string
+          unit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_items_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "erp_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      store_movements: {
+        Row: {
+          created_at: string
+          direction: string
+          id: string
+          item_id: string
+          note: string
+          party: string
+          quantity: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          direction: string
+          id?: string
+          item_id: string
+          note?: string
+          party?: string
+          quantity: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          direction?: string
+          id?: string
+          item_id?: string
+          note?: string
+          party?: string
+          quantity?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "store_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      unit_accounts: {
+        Row: {
+          created_at: string
+          email: string
+          kind: string
+          unit_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          kind: string
+          unit_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          kind?: string
+          unit_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unit_accounts_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "erp_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
@@ -249,6 +431,24 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _move_book: {
+        Args: {
+          _book: string
+          _department: string
+          _station: string
+          _status: string
+          _unit: string
+        }
+        Returns: undefined
+      }
+      attachment_book: { Args: { _name: string }; Returns: string }
+      book_root: { Args: { _id: string }; Returns: string }
+      can_see_book: { Args: { _id: string }; Returns: boolean }
+      director_approve: { Args: { _book: string }; Returns: undefined }
+      director_refer: {
+        Args: { _book: string; _unit: string }
+        Returns: undefined
+      }
       generate_book_alerts: { Args: never; Returns: number }
       has_role: {
         Args: {
@@ -257,8 +457,77 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_registry: { Args: never; Returns: boolean }
+      issue_outgoing: {
+        Args: { _book: string; _out_date: string; _out_number: string }
+        Returns: undefined
+      }
+      mark_movement_seen: { Args: { _movement: string }; Returns: undefined }
+      my_top_unit: { Args: never; Returns: string }
+      my_turn: { Args: { _book: string }; Returns: boolean }
+      my_unit: { Args: never; Returns: string }
+      my_vehicle_ids: { Args: never; Returns: string[] }
+      next_book_serial: {
+        Args: { _field: string; _unit?: string }
+        Returns: string
+      }
+      register_incoming: {
+        Args: {
+          _in_date: string
+          _in_number: string
+          _priority: string
+          _source: string
+          _source_date: string
+          _source_number: string
+          _subject: string
+        }
+        Returns: string
+      }
       route_book: {
         Args: { _book_id: string; _department: string }
+        Returns: undefined
+      }
+      save_reply: {
+        Args: {
+          _body: string
+          _book: string
+          _date: string
+          _number: string
+          _subject: string
+        }
+        Returns: string
+      }
+      send_to_director: { Args: { _book: string }; Returns: undefined }
+      store_add_item: {
+        Args: {
+          _extra: Json
+          _location: string
+          _name: string
+          _party: string
+          _quantity: number
+          _serial: string
+          _unit: string
+        }
+        Returns: string
+      }
+      store_move: {
+        Args: {
+          _direction: string
+          _item: string
+          _note: string
+          _party: string
+          _quantity: number
+        }
+        Returns: number
+      }
+      store_next_serial: { Args: { _unit: string }; Returns: string }
+      unit_delegate: {
+        Args: { _book: string; _section: string }
+        Returns: undefined
+      }
+      unit_return: { Args: { _book: string }; Returns: undefined }
+      update_incoming_number: {
+        Args: { _book: string; _in_date: string; _in_number: string }
         Returns: undefined
       }
     }

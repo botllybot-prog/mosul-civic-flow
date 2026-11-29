@@ -1,0 +1,73 @@
+import { describe, it, expect } from 'vitest';
+import type { RecordRow, Movement } from '@/features/erp/model';
+import { DIRECTOR, REGISTRY, boxOfBook, boxStats, canActOn, handledBy, inboxOf, minutesInBox, myBox, unseenIn } from '@/features/erp/mail-rules';
+
+const book = (id: string, payload: Record<string, string>): RecordRow => ({ id, kind: 'book', name: id, payload, sector_id: null, created_at: '2026-11-29T06:00:00Z' });
+const move = (id: string, book_id: string, station: string, unit_id: string | null, left_at: string | null, seen_at: string | null = null): Movement => ({ id, book_id, department: station, station, unit_id, entered_at: '2026-11-29T06:00:00Z', left_at, seen_at, actor_id: null });
+const zuhoor = '11111111-1111-4111-8111-111111111111';
+const nergal = '33333333-3333-4333-8333-333333333333';
+
+describe('دورة الكتاب الوارد', () => {
+  it('الكتاب المسجل في الوارد يكون عند الإدارية، ثم عند المدير بعد الإحالة', () => {
+    expect(boxOfBook(book('a', { stage: 'registry_in' }))).toBe(REGISTRY);
+    expect(boxOfBook(book('a', { stage: 'director' }))).toBe(DIRECTOR);
+  });
+  it('الكتاب المحال إلى قطاع يظهر في بريده الوارد فقط', () => {
+    const books = [book('a', { stage: 'unit', unit_id: zuhoor })];
+    expect(inboxOf(zuhoor, books).map(b => b.id)).toEqual(['a']);
+    expect(inboxOf(nergal, books)).toEqual([]);
+    expect(inboxOf(DIRECTOR, books)).toEqual([]);
+  });
+  it('بعد إعادة الكتاب للمدير يعود إلى بريد المدير للتوقيع ثم إلى الإدارية للصادر', () => {
+    expect(boxOfBook(book('a', { stage: 'director_sign', unit_id: zuhoor }))).toBe(DIRECTOR);
+    expect(boxOfBook(book('a', { stage: 'registry_out', unit_id: zuhoor }))).toBe(REGISTRY);
+  });
+  it('الكتاب المؤرشف لا يبقى في بريد أي جهة', () => {
+    expect(boxOfBook(book('a', { stage: 'archived', unit_id: zuhoor }))).toBeNull();
+  });
+  it('الكتاب الجديد المرفق لا يظهر كبريد مستقل', () => {
+    const books = [book('a', { stage: 'unit', unit_id: zuhoor }), book('r', { parent_id: 'a', unit_id: zuhoor, stage: 'reply' })];
+    expect(inboxOf(zuhoor, books).map(b => b.id)).toEqual(['a']);
+  });
+  it('الإشعار يظهر للبريد الذي لم يُفتح ويختفي بعد فتحه', () => {
+    const books = [book('a', { stage: 'unit', unit_id: zuhoor })];
+    expect(unseenIn(zuhoor, books, [move('m', 'a', 'unit', zuhoor, null)])).toHaveLength(1);
+    expect(unseenIn(zuhoor, books, [move('m', 'a', 'unit', zuhoor, null, '2026-11-29T07:00:00Z')])).toHaveLength(0);
+  });
+  it('الكتاب الذي غادر القطاع يظهر في المحال والمنجز', () => {
+    const books = [book('a', { stage: 'director_sign', unit_id: zuhoor })];
+    const moves = [move('m1', 'a', 'unit', zuhoor, '2026-11-29T08:00:00Z'), move('m2', 'a', 'director_sign', null, null)];
+    expect(handledBy(zuhoor, books, moves).map(b => b.id)).toEqual(['a']);
+    expect(handledBy(nergal, books, moves)).toEqual([]);
+  });
+  it('الإجراء على الكتاب لصاحب الدور فقط، والمدير ينوب عن الإدارية', () => {
+    const referred = book('a', { stage: 'unit', unit_id: zuhoor });
+    expect(canActOn(referred, false, zuhoor)).toBe(true);
+    expect(canActOn(referred, false, nergal)).toBe(false);
+    expect(canActOn(referred, false, REGISTRY)).toBe(false);
+    expect(canActOn(referred, true, DIRECTOR)).toBe(false);
+    expect(canActOn(book('a', { stage: 'director' }), true, DIRECTOR)).toBe(true);
+    expect(canActOn(book('a', { stage: 'registry_in' }), true, DIRECTOR)).toBe(true);
+    expect(canActOn(book('a', { stage: 'director' }), false, REGISTRY)).toBe(false);
+    expect(canActOn(book('a', { stage: 'archived' }), true, DIRECTOR)).toBe(false);
+  });
+  it('حساب القسم يعمل من صفحة قسمه، وحساب الإدارية من صفحة الوارد والصادر', () => {
+    expect(myBox(false, { kind: 'unit', unit_id: zuhoor })).toBe(zuhoor);
+    expect(myBox(false, { kind: 'registry', unit_id: null })).toBe(REGISTRY);
+    expect(myBox(true, null)).toBe(DIRECTOR);
+    expect(myBox(false, null)).toBeNull();
+  });
+  it('ملخص القطاع: وارد كتابين، أُنجز أحدهما، فنسبة الإنجاز 50% والأقدم المعلق هو موضع التأخير', () => {
+    const at = (h: number) => `2026-11-29T${String(h).padStart(2, '0')}:00:00Z`;
+    const timed = (id: string, b: string, from: number, to: number | null): Movement => ({ id, book_id: b, department: 'unit', station: 'unit', unit_id: zuhoor, entered_at: at(from), left_at: to === null ? null : at(to), seen_at: null, actor_id: null });
+    const books = [book('a', { stage: 'archived', unit_id: zuhoor }), book('b', { stage: 'unit', unit_id: zuhoor }), book('r', { parent_id: 'a', unit_id: zuhoor, stage: 'archived' })];
+    const moves = [timed('m1', 'a', 6, 8), timed('m2', 'b', 7, null)];
+    const now = new Date(at(10)).getTime();
+    expect(minutesInBox(zuhoor, 'a', moves, now)).toBe(120);
+    const stats = boxStats(zuhoor, books, moves, now);
+    expect(stats).toMatchObject({ received: 2, waiting: 1, done: 1, outgoing: 1, percent: 50, averageMinutes: 150 });
+    expect(stats.slowest?.book.id).toBe('b');
+    expect(stats.slowest?.minutes).toBe(180);
+    expect(boxStats(nergal, books, moves, now)).toMatchObject({ received: 0, percent: 0, slowest: null });
+  });
+});

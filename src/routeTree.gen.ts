@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedSectionRouteImport } from './routes/_authenticated/$section'
+import { Route as AuthenticatedUnitUnitIdRouteImport } from './routes/_authenticated/unit.$unitId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -33,16 +34,23 @@ const AuthenticatedSectionRoute = AuthenticatedSectionRouteImport.update({
   path: '/$section',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedUnitUnitIdRoute = AuthenticatedUnitUnitIdRouteImport.update({
+  id: '/unit/$unitId',
+  path: '/unit/$unitId',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/$section': typeof AuthenticatedSectionRoute
+  '/unit/$unitId': typeof AuthenticatedUnitUnitIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/$section': typeof AuthenticatedSectionRoute
+  '/unit/$unitId': typeof AuthenticatedUnitUnitIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -50,14 +58,20 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/$section': typeof AuthenticatedSectionRoute
+  '/_authenticated/unit/$unitId': typeof AuthenticatedUnitUnitIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/$section'
+  fullPaths: '/' | '/auth' | '/$section' | '/unit/$unitId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/$section'
+  to: '/' | '/auth' | '/$section' | '/unit/$unitId'
   id:
-    '__root__' | '/' | '/_authenticated' | '/auth' | '/_authenticated/$section'
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/$section'
+    | '/_authenticated/unit/$unitId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -96,15 +110,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSectionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/unit/$unitId': {
+      id: '/_authenticated/unit/$unitId'
+      path: '/unit/$unitId'
+      fullPath: '/unit/$unitId'
+      preLoaderRoute: typeof AuthenticatedUnitUnitIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSectionRoute: typeof AuthenticatedSectionRoute
+  AuthenticatedUnitUnitIdRoute: typeof AuthenticatedUnitUnitIdRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSectionRoute: AuthenticatedSectionRoute,
+  AuthenticatedUnitUnitIdRoute: AuthenticatedUnitUnitIdRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
