@@ -518,6 +518,11 @@ export type Database = {
       attachment_book: { Args: { _name: string }; Returns: string }
       book_root: { Args: { _id: string }; Returns: string }
       can_see_book: { Args: { _id: string }; Returns: boolean }
+      circular_confirm: { Args: { _book: string }; Returns: undefined }
+      circular_forward: {
+        Args: { _book: string; _units: string[] }
+        Returns: undefined
+      }
       director_approve: { Args: { _book: string }; Returns: undefined }
       director_hold: { Args: { _book: string }; Returns: undefined }
       director_refer: {
