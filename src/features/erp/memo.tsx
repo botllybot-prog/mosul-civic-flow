@@ -29,7 +29,7 @@ export function MemoCompose({ data, form, onDone }: { data: ERPData; form: MemoF
   const linkable = data.records.filter(r => r.kind === 'book' && r.id !== draft?.id && r.id !== replyTo?.id && value(r, 'stage') !== 'memo_draft').reverse();
   return <>
     <DialogTitle className="text-right">{form.directorMemo ? 'مذكرة داخلية من المدير' : form.reminderTo ? `تذكير إلى ${form.reminderTo.name}` : replyTo ? `الإجابة على: ${replyTo.name}` : draft ? 'تعديل الكتاب' : 'كتاب أو مذكرة جديدة'}</DialogTitle>
-    <DialogDescription className="text-right">يصدر باسم صفحتكم وبعددها وتاريخها. بعد الحفظ وقّعه ثم حدّد الجهات التي تستلمه.</DialogDescription>
+    <DialogDescription className="text-right">{form.linked ? 'هذه إعادة توجيه داخلية للكتاب المرفق. بعد الحفظ وقّعه ثم حدّد المدير أو الشؤون الإدارية أو أي قطاع أو قسم.' : 'يصدر باسم صفحتكم وبعددها وتاريخها. بعد الحفظ وقّعه ثم حدّد الجهات التي تستلمه.'}</DialogDescription>
     <form className="mail-form" onSubmit={async e => {
       e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); const text = (k: string) => String(f.get(k) ?? '');
       const linked = text('linked');
@@ -144,9 +144,9 @@ export function MemoWorkspace({ book, data, mine, now, refresh, onOpen, onCompos
             </form>
           </>}
           {role === 'received' && <>
-            <p>وصلكم هذا الكتاب من {value(book, 'source')}. يمكنكم الإجابة عليه، أو إرفاقه بكتاب جديد إلى جهات أخرى، أو حفظه بعد الاطلاع.</p>
+            <p>وصلكم هذا الكتاب من {value(book, 'source')}. يمكنكم الإجابة عليه، أو إعادة توجيهه داخلياً إلى المدير أو الشؤون الإدارية أو أي قطاع أو قسم، أو حفظه بعد الاطلاع.</p>
             <Button disabled={busy !== ''} onClick={() => onCompose({ replyTo: book })}><Reply/>الإجابة على الكتاب</Button>
-            <Button variant="outline" disabled={busy !== ''} onClick={() => onCompose({ linked: book })}><Paperclip/>كتاب جديد يُرفق به هذا الكتاب</Button>
+            <Button variant="outline" disabled={busy !== ''} aria-label="إعادة توجيه الكتاب داخلياً" onClick={() => onCompose({ linked: book })}><Send/>إعادة توجيه داخلي</Button>
             <Button variant="outline" disabled={busy !== ''} onClick={() => setSign('margin')}><PenLine/>{mine === DIRECTOR ? 'كتابة هامش' : 'هامش بخط اليد'}</Button>
             <Button variant="outline" disabled={busy !== ''} onClick={() => void run('close', () => supabase.rpc('memo_close', { _id: book.id }), 'حُفظ الكتاب بعد الاطلاع')}>{spin('close', <Check/>)}تم الاطلاع والحفظ</Button>
           </>}

@@ -280,7 +280,7 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
             </form>
           </>}
           {unitTurn && <>
-            <p>عالج الكتاب، أضف الأوليات كمرفقات، ثم أنشئ كتاباً جديداً يُرفق بالأصل ووقّعه وأرسله للمدير.</p>
+            <p>عالج الكتاب، ثم أجب المدير بالكتاب الموقّع أو أعد توجيهه داخلياً إلى المدير أو الشؤون الإدارية أو أي قطاع أو قسم عبر مراسلة مرفقة.</p>
             <form className="mail-form" key={reply?.id ?? serial.data ?? 'new'} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run('reply', () => supabase.rpc('save_reply', { _book: book.id, _subject: String(f.get('subject')), _body: String(f.get('body')), _number: String(f.get('number')), _date: String(f.get('date')) }), 'حُفظ الكتاب الجديد وأُرفق بالأصل'); }}>
               <label className="field">موضوع الكتاب الجديد<input name="subject" required maxLength={200} disabled={replySigned} defaultValue={reply?.name ?? `جواب: ${book.name}`}/></label>
               <label className="field">نص الكتاب<textarea name="body" rows={4} maxLength={4000} disabled={replySigned} defaultValue={reply ? value(reply, 'body') : ''}/></label>
@@ -295,7 +295,7 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
             {reply && <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: reply.id, kind: 'signature', title: `توقيع مسؤول ${unit?.name ?? 'القسم'}` })}>{signedByMe(reply.id) ? <Check/> : <PenLine/>}{signedByMe(reply.id) ? 'تم توقيع الكتاب الجديد' : 'توقيع الكتاب الجديد'}</Button>}
             <Button disabled={busy !== '' || !signedByMe(reply?.id)} onClick={() => void run('return', () => supabase.rpc('unit_return', { _book: book.id }), 'أُرسل الكتاب إلى المدير للتوقيع')}>{spin('return', <Send/>)}إرسال إلى المدير للتوقيع</Button>
             {!signedByMe(reply?.id) && <small>يُفعَّل الإرسال بعد إنشاء الكتاب الجديد وتوقيعه.</small>}
-            {mine !== null && <Button variant="ghost" disabled={busy !== ''} onClick={onMemo}><Paperclip/>كتاب أو مذكرة إلى جهات أخرى يُرفق بها هذا الكتاب</Button>}
+            {mine !== null && <Button variant="ghost" disabled={busy !== ''} aria-label="إعادة توجيه الكتاب داخلياً" onClick={onMemo}><Send/>إعادة توجيه داخلي مع إرفاق الكتاب</Button>}
           </>}
           {earlyAtDirector && <>
             <p>وصل {returned.length === 1 ? 'جواب جهة واحدة' : `جواب ${returned.length} جهات`}. يمكنك الاطلاع والتوقيع الآن؛ يبقى مسار الكتاب مفتوحاً حتى تُكمل بقية الجهات.</p>
