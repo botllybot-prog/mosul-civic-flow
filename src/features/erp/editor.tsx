@@ -6,7 +6,7 @@ import { type RecordRow, value } from './model';
 const fields: Record<string, [string,string][]> = {
  sector:[['manager','مسؤول القطاع']],department:[['manager','المسؤول'],['type','النوع (قسم / شعبة)'],['parent','القسم التابع له']],
  employee:[['role','دور الموظف'],['arrival','وقت الحضور'],['departure','وقت الانصراف'],['achievements','الإنجازات'],['status','الحالة']],
- book:[['number','رقم الكتاب'],['source','الجهة المرسلة'],['department','القسم الحالي'],['priority','الأولوية'],['status','الحالة'],['date','تاريخ الكتاب']],
+ book:[['number','رقم الكتاب'],['source','الجهة المرسلة'],['type','نوع الكتاب'],['department','القسم الحالي'],['priority','الأولوية'],['status','الحالة'],['date','تاريخ الكتاب']],
  vehicle:[['plate','رقم اللوحة'],['driver','اسم السائق'],['status','الحالة'],['sector','القطاع']]
 };
 export function RecordEditor({kind,record,sectors,onSaved,allowedSector}:{kind:string;record:RecordRow | null;sectors:RecordRow[];onSaved:()=>void;allowedSector?:string}) {
@@ -17,6 +17,6 @@ export function RecordEditor({kind,record,sectors,onSaved,allowedSector}:{kind:s
  if(result.error){setError('لم يُحفظ السجل. تحقق من الصلاحيات والحقول.');setBusy(false);return;}onSaved();setBusy(false);
  }}><label className="field">{kind==='book'?'موضوع الكتاب':'الاسم'}<input name="name" defaultValue={record?.name ?? ''} required/></label>
  {(kind==='department'||kind==='employee') && <label className="field">القطاع<select name="sector_id" defaultValue={allowedSector ?? record?.sector_id ?? sectors[0]?.id} disabled={Boolean(allowedSector)} required>{sectors.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
- <div className="grid grid-cols-2 gap-4">{(fields[kind] ?? []).map(([key,label])=><label className={`field ${key==='achievements'?'col-span-2':''}`} key={key}>{label}<input name={key} required={key==='number'||key==='source'} type={key==='date'?'date':key==='arrival'||key==='departure'?'time':'text'} defaultValue={record?value(record,key):key==='date'?new Date().toISOString().slice(0,10):key==='status'?'قيد الإجراء':key==='type'?'قسم':key==='priority'?'عادي':''}/></label>)}</div>
+ <div className="grid grid-cols-2 gap-4">{(fields[kind] ?? []).map(([key,label])=><label className={`field ${key==='achievements'?'col-span-2':''}`} key={key}>{label}{kind==='book'&&key==='type'?<select name={key} defaultValue={record?value(record,key)||'وارد':'وارد'}><option>وارد</option><option>صادر</option></select>:<input name={key} required={key==='number'||key==='source'} type={key==='date'?'date':key==='arrival'||key==='departure'?'time':'text'} defaultValue={record?value(record,key):key==='date'?new Date().toISOString().slice(0,10):key==='status'?'قيد الإجراء':key==='type'?'قسم':key==='priority'?'عادي':''}/>}</label>)}</div>
  {error && <p className="text-destructive text-sm" role="alert">{error}</p>}<Button className="w-full" disabled={busy}>{busy?<Loader2 className="animate-spin"/>:<Save/>}حفظ التغييرات</Button></form>;
 }
