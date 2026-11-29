@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Archive, Bell, Clock3, Percent, TriangleAlert, Building2, Check, ChevronLeft, Download, FilePlus2, FileText, Inbox, LayoutDashboard, Loader2, LogOut, Paperclip, PenLine, Save, Send, Stamp, Upload } from 'lucide-react';
+import { Archive, Bell, Clock3, Percent, TriangleAlert, Building2, Check, ChevronLeft, Download, FilePlus2, FileText, Inbox, LayoutDashboard, Loader2, LogOut, Paperclip, PenLine, Reply, Save, Send, Stamp, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
@@ -126,7 +126,7 @@ export function Mailbox({ data, box, openBook, compose = false }: { data: ERPDat
         {unitRecord && <UnitFleet data={data} unit={unitRecord}/>}
       </>}
     </main>
-    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} viewingBox={box} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} {...(reminder?.bookId === active.id ? { reminderTo: reminder.unit } : {})} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={() => { setActiveId(null); setMemoForm({ linked: active }); }}/>)}</DialogContent></Dialog>
+    <Dialog open={Boolean(active)} onOpenChange={o => { if (!o) setActiveId(null); }}><DialogContent dir="rtl" className="mail-dialog">{active && (isMemo(active) ? <MemoWorkspace key={active.id} book={active} data={data} viewingBox={box} mine={mine} now={now} refresh={refresh} onOpen={setActiveId} {...(reminder?.bookId === active.id ? { reminderTo: reminder.unit } : {})} onCompose={form => { setActiveId(null); setMemoForm(form); }}/> : <Workspace key={active.id} book={active} data={data} admin={admin} mine={mine} now={now} refresh={refresh} onMemo={source => { setActiveId(null); setMemoForm({ linked: source ?? active }); }}/>)}</DialogContent></Dialog>
     <Dialog open={memoForm !== null} onOpenChange={o => { if (!o) setMemoForm(null); }}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto">{memoForm && <MemoCompose data={data} form={memoForm} onDone={async id => { setReminder(memoForm.reminderTo ? { bookId: id, unit: memoForm.reminderTo } : null); setMemoForm(null); await refresh(); setTab('sent'); setActiveId(id); }}/>}</DialogContent></Dialog>
     <Dialog open={composing} onOpenChange={setComposing}><DialogContent dir="rtl" className="max-h-[90vh] overflow-auto"><DialogTitle className="text-right">تسجيل كتاب وارد</DialogTitle><DialogDescription className="text-right">يأخذ الكتاب رقماً تسلسلياً وتاريخ اليوم، ويمكن تغييرهما يدوياً.</DialogDescription>{composing && <Compose onDone={async id => { setComposing(false); await refresh(); setActiveId(id); }}/>}</DialogContent></Dialog>
   </div>;
@@ -155,7 +155,7 @@ function Compose({ onDone }: { onDone: (id: string) => Promise<void> }) {
   </form>;
 }
 
-function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: RecordRow; data: ERPData; admin: boolean; mine: string | null; now: number; refresh: () => Promise<void>; onMemo: () => void }) {
+function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: RecordRow; data: ERPData; admin: boolean; mine: string | null; now: number; refresh: () => Promise<void>; onMemo: (source?: RecordRow) => void }) {
   const books = data.records.filter(r => r.kind === 'book');
   const units = data.records.filter(r => r.kind === 'sector' || r.kind === 'department');
   const stage = value(book, 'stage');
@@ -280,7 +280,7 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
             </form>
           </>}
           {unitTurn && <>
-            <p>عالج الكتاب، ثم أجب المدير بالكتاب الموقّع أو أعد توجيهه داخلياً إلى المدير أو الشؤون الإدارية أو أي قطاع أو قسم عبر مراسلة مرفقة.</p>
+            <p>عالج الكتاب، ثم أنشئ ردكم الموقّع وأرسلوه إلى المدير، أو أعد توجيه الكتاب أو الرد داخلياً إلى المدير أو الشؤون الإدارية أو أي قطاع أو قسم عبر مراسلة مرفقة.</p>
             <form className="mail-form" key={reply?.id ?? serial.data ?? 'new'} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void run('reply', () => supabase.rpc('save_reply', { _book: book.id, _subject: String(f.get('subject')), _body: String(f.get('body')), _number: String(f.get('number')), _date: String(f.get('date')) }), 'حُفظ الكتاب الجديد وأُرفق بالأصل'); }}>
               <label className="field">موضوع الكتاب الجديد<input name="subject" required maxLength={200} disabled={replySigned} defaultValue={reply?.name ?? `جواب: ${book.name}`}/></label>
               <label className="field">نص الكتاب<textarea name="body" rows={4} maxLength={4000} disabled={replySigned} defaultValue={reply ? value(reply, 'body') : ''}/></label>
@@ -295,7 +295,8 @@ function Workspace({ book, data, admin, mine, now, refresh, onMemo }: { book: Re
             {reply && <Button variant="outline" disabled={busy !== ''} onClick={() => setSign({ bookId: reply.id, kind: 'signature', title: `توقيع مسؤول ${unit?.name ?? 'القسم'}` })}>{signedByMe(reply.id) ? <Check/> : <PenLine/>}{signedByMe(reply.id) ? 'تم توقيع الكتاب الجديد' : 'توقيع الكتاب الجديد'}</Button>}
             <Button disabled={busy !== '' || !signedByMe(reply?.id)} onClick={() => void run('return', () => supabase.rpc('unit_return', { _book: book.id }), 'أُرسل الكتاب إلى المدير للتوقيع')}>{spin('return', <Send/>)}إرسال إلى المدير للتوقيع</Button>
             {!signedByMe(reply?.id) && <small>يُفعَّل الإرسال بعد إنشاء الكتاب الجديد وتوقيعه.</small>}
-            {mine !== null && <Button variant="ghost" disabled={busy !== ''} aria-label="إعادة توجيه الكتاب داخلياً" onClick={onMemo}><Send/>إعادة توجيه داخلي مع إرفاق الكتاب</Button>}
+            {mine !== null && <Button variant="ghost" disabled={busy !== ''} aria-label="إعادة توجيه الكتاب المستلم داخلياً" onClick={() => onMemo(book)}><Send/>إعادة توجيه الكتاب داخلياً</Button>}
+            {reply && <Button variant="ghost" disabled={busy !== ''} aria-label="إعادة توجيه رد القطاع أو القسم داخلياً" onClick={() => onMemo(reply)}><Reply/>إعادة توجيه الرد داخلياً</Button>}
           </>}
           {earlyAtDirector && <>
             <p>وصل {returned.length === 1 ? 'جواب جهة واحدة' : `جواب ${returned.length} جهات`}. يمكنك الاطلاع والتوقيع الآن؛ يبقى مسار الكتاب مفتوحاً حتى تُكمل بقية الجهات.</p>
